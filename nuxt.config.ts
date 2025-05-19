@@ -4,10 +4,8 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineNuxtConfig({
   modules: [
     '@nuxt/eslint',
+    '@nuxt/fonts',
     '@nuxtjs/html-validator',
-    '@nuxt/scripts',
-    // '@nuxt/fonts',
-    '@nuxt/image',
     // 'nuxt-og-image',
     '@nuxt/test-utils/module',
   ],
@@ -32,8 +30,14 @@ export default defineNuxtConfig({
   css: [
     '~/assets/css/main.css',
   ],
+  routeRules: {
+    '/': { prerender: true },
+  },
   future: {
     compatibilityVersion: 4,
+  },
+  experimental: {
+    noVueServer: true,
   },
   compatibilityDate: '2024-04-03',
   vite: {
