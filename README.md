@@ -1,4 +1,4 @@
-# xwrd - Crossword Scanner Web App
+# crossword.monster - Crossword Scanner Web App
 
 A web application that allows users to scan crossword puzzles from images. The app detects the grid structure, numbers, and clues to provide an interactive solving experience.
 
@@ -21,15 +21,15 @@ A web application that allows users to scan crossword puzzles from images. The a
 
 ### Prerequisites
 
-- Node.js (v16 or higher)
+- Node.js (v20 or higher)
 - pnpm
 
 ### Installation
 
 ```bash
 # Clone the repository
-git clone https://github.com/yourusername/xwrd.git
-cd xwrd
+git clone https://github.com/danielroe/crossword.monster.git
+cd crossword.monster
 
 # Install dependencies
 pnpm install
