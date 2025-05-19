@@ -334,7 +334,7 @@ onMounted(() => {
             &middot;
             <a
               class="hover:underline"
-              href="https://github.com/danielroe/firstcommit.is"
+              href="https://github.com/danielroe/crossword.monster"
             >
               source
             </a>
