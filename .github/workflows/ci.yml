@@ -14,40 +14,40 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - run: npm i -g --force corepack && corepack enable
-      - uses: actions/setup-node@v4
+
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
         with:
-          node-version: lts/*
-          cache: pnpm
+          deno-version: v2.x
 
       - name: 📦 Install dependencies
-        run: pnpm install
+        run: deno install --allow-scripts=npm:tesseract.js,npm:@tailwindcss/oxide,npm:unrs-resolver
 
       - name: 🔠 Lint project
-        run: pnpm lint
+        run: deno run lint
 
   test:
     runs-on: ubuntu-latest
 
     steps:
       - uses: actions/checkout@v4
-      - run: npm i -g --force corepack && corepack enable
-      - uses: actions/setup-node@v4
+
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
         with:
-          node-version: lts/*
-          cache: pnpm
+          deno-version: v2.x
 
       - name: 📦 Install dependencies
-        run: pnpm install
+        run: deno install --allow-scripts=npm:tesseract.js,npm:@tailwindcss/oxide,npm:unrs-resolver
 
       - name: 💪 Type check
-        run: pnpm test:types
+        run: deno run test:types
 
       - name: 🧪 Unit test
-        run: pnpm test:unit
+        run: deno run test:unit
 
       - name: 🏃 Component tests
-        run: pnpm test:nuxt
+        run: deno run test:nuxt
 
   browser:
     runs-on: ubuntu-latest
