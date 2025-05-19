@@ -56,14 +56,14 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - run: npm i -g --force corepack && corepack enable
-      - uses: actions/setup-node@v4
+
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
         with:
-          node-version: lts/*
-          cache: pnpm
+          deno-version: v2.x
 
       - name: 📦 Install dependencies
-        run: pnpm install
+        run: deno install --allow-scripts=npm:tesseract.js,npm:@tailwindcss/oxide,npm:unrs-resolver
 
       - name: 🖥️ Test project (browser)
-        run: pnpm test:browser
+        run: deno run test:browser

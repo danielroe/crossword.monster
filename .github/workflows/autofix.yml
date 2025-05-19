@@ -15,28 +15,28 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - run: npm i -g --force corepack && corepack enable
-      - uses: actions/setup-node@v4
+
+      - name: Install Deno
+        uses: denoland/setup-deno@v2
         with:
-          node-version: lts/*
-          cache: "pnpm"
+          deno-version: v2.x
 
       - name: 📦 Install dependencies
-        run: pnpm install
+        run: deno install --allow-scripts=npm:tesseract.js,npm:@tailwindcss/oxide,npm:unrs-resolver
 
       - name: 📦 Install browsers
-        run: pnpm playwright install
+        run: deno -A npm:playwright install
 
       - name: 🔠 Fix lint errors
-        run: pnpm lint --fix
+        run: deno run lint --fix
 
       - name: 🧪 Update unit test snapshots
-        run: pnpm test:unit -u
+        run: deno run test:unit -u
 
       - name: 🏃 Update component test snapshots
-        run: pnpm test:nuxt -u
+        run: deno run test:nuxt -u
 
       - name: 🖥️ Update browser test snapshots
-        run: pnpm test:browser --update-snapshots
+        run: deno run test:browser --update-snapshots
 
       - uses: autofix-ci/action@551dded8c6cc8a1054039c8bc0b8b48c51dfc6ef

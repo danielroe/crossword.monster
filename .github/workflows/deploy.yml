@@ -1,13 +1,15 @@
-name: Deploy
+name: deploy
 on:
   push:
-    branches: main
+    branches:
+      - main
   pull_request:
-    branches: main
+    branches:
+      - main
 
 jobs:
   deploy:
-    name: Deploy
+    name: deploy
     runs-on: ubuntu-latest
 
     permissions:
@@ -23,16 +25,13 @@ jobs:
         with:
           deno-version: v2.x
 
-      - name: Install Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: lts/*
-
-      - name: Install step
-        run: "corepack enable && pnpm install"
+      - name: 📦 Install dependencies
+        run: deno install --allow-scripts=npm:tesseract.js,npm:@tailwindcss/oxide,npm:unrs-resolver
 
       - name: Build step
-        run: "NITRO_PRESET=deno-deploy npm run build"
+        run: deno run build
+        env:
+          NITRO_PRESET: deno-deploy
 
       - name: Upload to Deno Deploy
         uses: denoland/deployctl@v1
