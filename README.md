@@ -1,75 +1,62 @@
-# Nuxt 3 Minimal Starter
+# xwrd - Crossword Scanner Web App
 
-Look at the [Nuxt 3 documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+A web application that allows users to scan crossword puzzles from images. The app detects the grid structure, numbers, and clues to provide an interactive solving experience.
 
-## Setup
+## Features
 
-Make sure to install the dependencies:
+- **Image Upload**: Drag and drop, take a photo, or paste an image of a crossword puzzle
+- **Grid Detection**: Automatically detects the crossword grid structure 
+- **Number Recognition**: Identifies cell numbers and matches them with clues
+- **Mobile-Friendly**: Optimized for both mobile and desktop experiences
+- **Interactive Grid**: Navigate using touch, mouse, or keyboard
+
+## Technologies Used
+
+- **Nuxt.js**: Vue-based framework for server-side rendering and static site generation
+- **Tailwind CSS**: Utility-first CSS framework for responsive design
+- **OpenCV.js**: Computer vision library for image processing and grid detection
+- **Tesseract.js**: Optical character recognition for extracting text and numbers
+
+## Getting Started
+
+### Prerequisites
+
+- Node.js (v16 or higher)
+- pnpm
+
+### Installation
 
 ```bash
-# npm
-npm install
+# Clone the repository
+git clone https://github.com/yourusername/xwrd.git
+cd xwrd
 
-# pnpm
+# Install dependencies
 pnpm install
 
-# yarn
-yarn install
-
-# bun
-bun install
+# Start development server
+pnpm dev
 ```
 
-## Development Server
+Visit http://localhost:3000 in your browser.
 
-Start the development server on `http://localhost:3000`:
+## How It Works
+
+1. **Image Upload**: User uploads a photo of a crossword puzzle
+2. **Grid Detection**: The app processes the image to detect the grid structure
+3. **Number & Clue Extraction**: Uses OCR to identify cell numbers and associated clues
+4. **Interactive Solving**: User can navigate and interact with the detected crossword grid
+
+## Building for Production
 
 ```bash
-# npm
-npm run dev
+# Generate static files
+pnpm generate
 
-# pnpm
-pnpm run dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
+# Build for production
+pnpm build
 ```
 
-## Production
+## License
 
-Build the application for production:
-
-```bash
-# npm
-npm run build
-
-# pnpm
-pnpm run build
-
-# yarn
-yarn build
-
-# bun
-bun run build
-```
-
-Locally preview production build:
-
-```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm run preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
-```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
+MIT

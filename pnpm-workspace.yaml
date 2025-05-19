@@ -2,5 +2,7 @@ ignoredBuiltDependencies:
   - '@parcel/watcher'
   - esbuild
 onlyBuiltDependencies:
+  - '@tailwindcss/oxide'
   - sharp
   - simple-git-hooks
+  - tesseract.js

@@ -1,0 +1,8 @@
+@import "tailwindcss";
+
+:global([type='button']),
+:global([type='submit']),
+:global([type='reset']),
+:global(button) {
+  @apply focus:outline-none focus:ring-2 ring-orange-500/50 ring-offset-2;
+}
