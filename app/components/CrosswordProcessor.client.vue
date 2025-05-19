@@ -86,9 +86,9 @@ async function processImage(imageData: string) {
 
     emit('processed', result)
   }
-  catch (error: any) {
+  catch (error) {
     console.error('Error processing crossword:', error)
-    emit('error', error.message || 'Failed to process crossword image')
+    emit('error', (error as Error).message || 'Failed to process crossword image')
   }
   finally {
     isProcessing.value = false
