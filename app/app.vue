@@ -291,6 +291,7 @@ onMounted(() => {
             </p>
             <div class="flex items-center">
               <input
+                id="share-link"
                 data-allow-mismatch
                 type="text"
                 readonly
@@ -305,9 +306,12 @@ onMounted(() => {
                 <span>Copy</span>
               </button>
             </div>
-            <p class="mt-2 text-sm text-orange-700">
+            <label
+              class="mt-2 text-sm text-orange-700"
+              for="share-link"
+            >
               Anyone with this link can open the puzzle
-            </p>
+            </label>
           </div>
 
           <CrosswordGrid

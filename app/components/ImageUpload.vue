@@ -88,6 +88,7 @@ onUnmounted(() => {
       @click="triggerFileInput"
     >
       <input
+        id="file-input"
         ref="file"
         type="file"
         accept="image/*"
@@ -98,9 +99,12 @@ onUnmounted(() => {
       <PhotoIcon class="mx-auto h-12 w-12 text-orange-400" />
 
       <div class="mt-4 flex flex-col text-sm text-gray-600">
-        <p class="font-semibold">
+        <label
+          class="font-semibold"
+          for="file-input"
+        >
           Upload a crossword image
-        </p>
+        </label>
         <p class="mt-1">
           Drag and drop, take a photo, or paste an image
         </p>
