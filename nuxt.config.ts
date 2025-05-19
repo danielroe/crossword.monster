@@ -8,7 +8,7 @@ export default defineNuxtConfig({
     '@nuxt/scripts',
     // '@nuxt/fonts',
     '@nuxt/image',
-    'nuxt-og-image',
+    // 'nuxt-og-image',
     '@nuxt/test-utils/module',
   ],
   devtools: { enabled: true },
