@@ -52,13 +52,13 @@ importers:
         specifier: 1.52.0
         version: 1.52.0
       '@tailwindcss/forms':
-        specifier: ^0.5.10
+        specifier: 0.5.10
         version: 0.5.10(tailwindcss@4.1.7)
       '@vue/test-utils':
         specifier: 2.4.6
         version: 2.4.6
       autoprefixer:
-        specifier: ^10.4.21
+        specifier: 10.4.21
         version: 10.4.21(postcss@8.5.3)
       eslint:
         specifier: 9.27.0
@@ -70,13 +70,13 @@ importers:
         specifier: 16.0.0
         version: 16.0.0
       postcss:
-        specifier: ^8.5.3
+        specifier: 8.5.3
         version: 8.5.3
       simple-git-hooks:
         specifier: 2.13.0
         version: 2.13.0
       tailwindcss:
-        specifier: ^4.1.7
+        specifier: 4.1.7
         version: 4.1.7
       typescript:
         specifier: 5.8.3
