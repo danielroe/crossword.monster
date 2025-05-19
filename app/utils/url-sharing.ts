@@ -1,7 +1,7 @@
-import type { Cell, Clue } from '#shared/types/grid'
+import type { Grid, Clue } from '#shared/types/grid'
 
 interface ShareableCrossword {
-  grid: Cell[][]
+  grid: Grid
   clues: Clue[]
 }
 
@@ -14,7 +14,7 @@ export type EncodedCrosswordData = [EncodedGrid, ...EncodedClue[]]
  * Encodes crossword grid structure and clues into a minimal base64 string for URL sharing
  * Excludes the current solution state to keep URLs compact
  */
-export function encodeCrosswordData(grid: Cell[][], clues: Clue[]): string {
+export function encodeCrosswordData(grid: Grid, clues: Clue[]): string {
   try {
     // Compress the grid using bit-packing
     const compressedGrid = compressGrid(grid)
@@ -103,7 +103,7 @@ export function getShareDataFromUrl(hash = useRoute().hash): ShareableCrossword 
 /**
  * Updates the URL hash with encoded crossword data
  */
-export function updateUrlWithShareData(grid: Cell[][], clues: Clue[]): void {
+export function updateUrlWithShareData(grid: Grid, clues: Clue[]): void {
   if (typeof window === 'undefined') return
 
   try {

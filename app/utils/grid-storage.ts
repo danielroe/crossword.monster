@@ -1,11 +1,11 @@
 import { compressGrid } from './grid-utils'
-import type { Cell } from '#shared/types/grid'
+import type { Grid } from '#shared/types/grid'
 
 /**
  * Generates a unique hash for a grid to use as a localStorage key
  * Based on the grid's structure (black/white cells pattern)
  */
-export function generateGridHash(grid: Cell[][]): string {
+export function generateGridHash(grid: Grid): string {
   // Use the compressed grid pattern as a hash
   // This will produce the same hash for grids with the same black/white pattern
   const { rows, cols, pattern } = compressGrid(grid)
@@ -17,7 +17,7 @@ export function generateGridHash(grid: Cell[][]): string {
  * @param grid The current grid state with user values
  * @returns The key used to store the grid
  */
-export function saveGridProgress(grid: Cell[][]): string {
+export function saveGridProgress(grid: Grid): string {
   // Don't save if localStorage is not available (SSR)
   if (typeof localStorage === 'undefined') return ''
 
@@ -51,7 +51,7 @@ export function saveGridProgress(grid: Cell[][]): string {
  * @param grid The grid to load progress into
  * @returns A new grid with the loaded values
  */
-export function loadGridProgress(grid: Cell[][]): Cell[][] {
+export function loadGridProgress(grid: Grid): Grid {
   // Don't load if localStorage is not available (SSR)
   if (typeof localStorage === 'undefined') return grid
 
@@ -91,7 +91,7 @@ export function loadGridProgress(grid: Cell[][]): Cell[][] {
  * Clears the stored progress for a specific grid
  * @param grid The grid to clear progress for
  */
-export function clearGridProgress(grid: Cell[][]): void {
+export function clearGridProgress(grid: Grid): void {
   // Don't attempt to clear if localStorage is not available
   if (typeof localStorage === 'undefined') return
 
@@ -110,7 +110,7 @@ export function clearGridProgress(grid: Cell[][]): void {
  * @param grid The grid to check for saved progress
  * @returns True if there is saved progress, false otherwise
  */
-export function hasSavedProgress(grid: Cell[][]): boolean {
+export function hasSavedProgress(grid: Grid): boolean {
   if (typeof localStorage === 'undefined') return false
 
   const key = generateGridHash(grid)

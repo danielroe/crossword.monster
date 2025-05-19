@@ -88,7 +88,7 @@ describe('compressGrid and expandGrid', () => {
 })
 
 // Create a test grid with the required cell structure
-function createTestGrid(): Cell[][] {
+function createTestGrid(): Grid {
   /*
     This creates a grid that looks like:
     1 2 3 _ 4
@@ -243,7 +243,7 @@ describe('isCellInWordDirection', () => {
     // Custom grid with an isolated cell
     //   _ _ _ _ X _
     const isolatedCell = { row: 0, col: 4, isBlack: false }
-    const customGrid: Cell[][] = [
+    const customGrid: Grid = [
       [
         { row: 0, col: 0, isBlack: true },
         { row: 0, col: 1, isBlack: true },
@@ -264,7 +264,7 @@ describe('isCellInWordDirection', () => {
     //   X
     //   _
     const isolatedCell = { row: 1, col: 0, isBlack: false }
-    const customGrid: Cell[][] = [
+    const customGrid: Grid = [
       [{ row: 0, col: 0, isBlack: true }],
       [isolatedCell],
       [{ row: 2, col: 0, isBlack: true }],

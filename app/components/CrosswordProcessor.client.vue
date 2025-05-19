@@ -14,22 +14,8 @@ const emit = defineEmits<{
   processing: [status: boolean]
 }>()
 
-interface Cell {
-  row: number
-  col: number
-  number?: number
-  isBlack: boolean
-  value?: string
-}
-
-interface Clue {
-  number: number
-  text: string
-  direction: 'across' | 'down'
-}
-
 interface ProcessedCrossword {
-  grid: Cell[][]
+  grid: Grid
   clues: Clue[]
   imageData: string
 }
@@ -109,14 +95,14 @@ async function loadImage(src: string): Promise<HTMLImageElement> {
   })
 }
 
-interface Grid {
+interface GridDimensions {
   x: number
   y: number
   width: number
   height: number
 }
 
-async function detectGrid(src: _cv.Mat): Promise<{ success: true, grid: Grid } | { success: false, grid?: undefined }> {
+async function detectGrid(src: _cv.Mat): Promise<{ success: true, grid: GridDimensions } | { success: false, grid?: undefined }> {
   // This is a simplified placeholder for grid detection
   // In a real implementation, this would use more complex CV techniques
 
@@ -213,7 +199,7 @@ async function detectGrid(src: _cv.Mat): Promise<{ success: true, grid: Grid } |
   }
 }
 
-function extractGridCells(grid: Grid, src: _cv.Mat) {
+function extractGridCells(grid: GridDimensions, src: _cv.Mat) {
   // Instead of assuming a fixed grid size, let's detect it from the image
   try {
     // Create a grayscale version for processing
@@ -321,7 +307,7 @@ function extractGridCells(grid: Grid, src: _cv.Mat) {
     vHierarchy.delete()
 
     // Create the grid of cells
-    const cells: Cell[][] = []
+    const cells: Grid = []
 
     for (let row = 0; row < finalRows; row++) {
       const cellRow = cells[row] = [] as Cell[]
@@ -371,7 +357,7 @@ function extractGridCells(grid: Grid, src: _cv.Mat) {
     const gridSize = 15 // Default size
     const cellWidth = grid.width / gridSize
     const cellHeight = grid.height / gridSize
-    const cells: Cell[][] = []
+    const cells: Grid = []
 
     for (let row = 0; row < gridSize; row++) {
       const cellRow = cells[row] = [] as Cell[]

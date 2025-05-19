@@ -1,10 +1,10 @@
 <script setup lang="ts">
 import { DocumentDuplicateIcon, ArrowPathIcon, ShareIcon } from '@heroicons/vue/24/outline'
 import { toast, Toaster } from 'vue-sonner'
-import type { Cell, Clue } from '#shared/types/grid'
+import type { Clue, Grid } from '#shared/types/grid'
 
 interface ProcessedCrossword {
-  grid: Cell[][]
+  grid: Grid
   clues: Clue[]
   imageData: string
 }

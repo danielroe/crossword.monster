@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import type { Cell, Clue } from '#shared/types/grid'
+import type { Grid, Clue } from '#shared/types/grid'
 
 describe('encodeCrosswordData and decodeCrosswordData', () => {
   it('encode and decode crossword data correctly', () => {
@@ -10,7 +10,7 @@ describe('encodeCrosswordData and decodeCrosswordData', () => {
      *   | | | |x| |
      *   | |x| | | |
      */
-    const grid: Cell[][] = [
+    const grid: Grid = [
       [
         { row: 0, col: 0, isBlack: false, number: 1 },
         { row: 0, col: 1, isBlack: false },
@@ -57,7 +57,7 @@ describe('encodeCrosswordData and decodeCrosswordData', () => {
 
   it('handles edge cases gracefully', () => {
     // Empty grid and no clues
-    const emptyGrid: Cell[][] = []
+    const emptyGrid: Grid = []
     const noClues: Clue[] = []
 
     const encoded = encodeCrosswordData(emptyGrid, noClues)

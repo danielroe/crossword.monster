@@ -1,4 +1,4 @@
-import type { Cell } from '#shared/types/grid'
+import type { Cell, Grid } from '#shared/types/grid'
 
 /**
  * Determines which cells in the grid should be numbered and assigns numbers
@@ -163,7 +163,7 @@ function decodeCompactToBinary(encoded: string): string {
 /**
  * Expands a compressed grid back to a full grid structure
  */
-export function expandGrid(compressedGrid: CompressedGridData): Cell[][] {
+export function expandGrid(compressedGrid: CompressedGridData): Grid {
   const { rows, cols, pattern } = compressedGrid
 
   if (rows === 0 || cols === 0) {
@@ -194,7 +194,7 @@ export function expandGrid(compressedGrid: CompressedGridData): Cell[][] {
   const numberedGrid = assignCellNumbers(gridWithoutNumbers)
 
   // Finally, create the full Cell objects with all properties
-  const fullGrid: Cell[][] = []
+  const fullGrid: Grid = []
 
   for (let row = 0; row < rows; row++) {
     const gridRow: Cell[] = []
@@ -222,7 +222,7 @@ export function expandGrid(compressedGrid: CompressedGridData): Cell[][] {
  * @param direction The direction of the word ('across' or 'down')
  * @returns Array of cells in the word
  */
-export function getAllCellsInWord(grid: Cell[][], row: number, col: number, direction: 'across' | 'down'): Cell[] {
+export function getAllCellsInWord(grid: Grid, row: number, col: number, direction: 'across' | 'down'): Cell[] {
   // Check that coordinates are valid
   if (row < 0 || col < 0 || row >= grid.length || !grid[row] || col >= grid[row].length) {
     return []
@@ -284,7 +284,7 @@ export function getAllCellsInWord(grid: Cell[][], row: number, col: number, dire
  * @param direction The direction ('across' or 'down')
  * @returns The start cell of the word or null if not found
  */
-export function findWordStart(grid: Cell[][], row: number, col: number, direction: 'across' | 'down'): Cell | null {
+export function findWordStart(grid: Grid, row: number, col: number, direction: 'across' | 'down'): Cell | null {
   // Check that coordinates are valid
   if (row < 0 || col < 0 || row >= grid.length || !grid[row] || col >= grid[row].length) {
     return null
@@ -323,7 +323,7 @@ export function findWordStart(grid: Cell[][], row: number, col: number, directio
  * @param direction The direction to check ('across' or 'down')
  * @returns True if the cell is part of a word in the given direction
  */
-export function isCellInWordDirection(grid: Cell[][], cell: Cell, direction: 'across' | 'down'): boolean {
+export function isCellInWordDirection(grid: Grid, cell: Cell, direction: 'across' | 'down'): boolean {
   const { row, col } = cell
 
   // Validate grid and cell coordinates
@@ -360,7 +360,7 @@ export function isCellInWordDirection(grid: Cell[][], cell: Cell, direction: 'ac
  * @returns The first cell of the found word or null if not found
  */
 export function findWordInSameOrientation(
-  grid: Cell[][],
+  grid: Grid,
   currentPosition: { row: number, col: number },
   direction: 'across' | 'down',
   searchDirection: 'next' | 'previous',
@@ -486,7 +486,7 @@ export function findWordInSameOrientation(
  * @returns The first cell of the next word or null if not found
  */
 export function findNextWordInSameOrientation(
-  grid: Cell[][],
+  grid: Grid,
   currentPosition: { row: number, col: number },
   direction: 'across' | 'down',
 ): Cell | null {
@@ -501,7 +501,7 @@ export function findNextWordInSameOrientation(
  * @returns The first cell of the previous word or null if not found
  */
 export function findPreviousWordInSameOrientation(
-  grid: Cell[][],
+  grid: Grid,
   currentPosition: { row: number, col: number },
   direction: 'across' | 'down',
 ): Cell | null {
