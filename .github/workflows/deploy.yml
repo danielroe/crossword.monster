@@ -28,6 +28,9 @@ jobs:
       - name: 📦 Install dependencies
         run: deno install --allow-scripts=npm:tesseract.js,npm:@tailwindcss/oxide,npm:unrs-resolver
 
+      - name: 🚧 Prepare environment
+        run: deno run postinstall
+
       - name: Build step
         run: deno run build
         env:

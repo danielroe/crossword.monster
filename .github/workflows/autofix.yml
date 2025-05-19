@@ -27,6 +27,9 @@ jobs:
       - name: 📦 Install browsers
         run: deno -A npm:playwright install
 
+      - name: 🚧 Prepare environment
+        run: deno run postinstall
+
       - name: 🔠 Fix lint errors
         run: deno run lint --fix
 
