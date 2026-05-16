@@ -333,9 +333,9 @@ function extractGridCells(grid: GridDimensions, src: _cv.Mat) {
         const centerRect = new cv.Rect(centerX, centerY, centerWidth, centerHeight)
         const centerROI = cellROI.roi(centerRect)
 
-        const mean = cv.mean(centerROI)
+        const mean = cv.mean(centerROI) as unknown as number[]
         // Adjust threshold for better detection of black cells
-        const isBlack = mean[0] < 100 // Lower threshold to better detect black
+        const isBlack = (mean[0] ?? 0) < 100 // Lower threshold to better detect black
 
         cellRow[col] = {
           row,
@@ -371,8 +371,8 @@ function extractGridCells(grid: GridDimensions, src: _cv.Mat) {
         )
 
         const cellROI = src.roi(cellRect)
-        const mean = cv.mean(cellROI)
-        const isBlack = mean[0] < 128
+        const mean = cv.mean(cellROI) as unknown as number[]
+        const isBlack = (mean[0] ?? 0) < 128
 
         cellRow[col] = {
           row,
@@ -551,19 +551,19 @@ function processClueSection(text: string, defaultDirection: 'across' | 'down' | 
 
     // Try different patterns
     if ((match = pattern1.exec(line)) !== null) {
-      number = parseInt(match[1])
-      direction = match[2].toLowerCase().startsWith('a') ? 'across' : 'down'
-      text = match[3].trim()
+      number = parseInt(match[1]!)
+      direction = match[2]!.toLowerCase().startsWith('a') ? 'across' : 'down'
+      text = match[3]!.trim()
     }
     else if (defaultDirection && (match = pattern2.exec(line)) !== null) {
-      number = parseInt(match[1])
-      text = match[2].trim()
+      number = parseInt(match[1]!)
+      text = match[2]!.trim()
       direction = defaultDirection
     }
     else if ((match = pattern3.exec(line)) !== null) {
-      number = parseInt(match[1])
-      direction = match[2].toLowerCase() === 'a' ? 'across' : 'down'
-      text = match[3].trim()
+      number = parseInt(match[1]!)
+      direction = match[2]!.toLowerCase() === 'a' ? 'across' : 'down'
+      text = match[3]!.trim()
     }
 
     // If we found a match and have valid data, add the clue

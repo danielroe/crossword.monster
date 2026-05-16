@@ -237,8 +237,11 @@ export function getAllCellsInWord(grid: Grid, row: number, col: number, directio
 
   if (direction === 'across') {
     // Find the leftmost cell of the word
-    while (startCol > 0 && grid[startRow] && startCol - 1 < grid[startRow].length && !grid[startRow][startCol - 1]?.isBlack) {
-      startCol--
+    const startRowCells = grid[startRow]
+    if (startRowCells) {
+      while (startCol > 0 && startCol - 1 < startRowCells.length && !startRowCells[startCol - 1]?.isBlack) {
+        startCol--
+      }
     }
 
     // Collect all cells in the across word
@@ -256,16 +259,18 @@ export function getAllCellsInWord(grid: Grid, row: number, col: number, directio
   }
   else {
     // Find the topmost cell of the word
-    while (startRow > 0 && startRow - 1 < grid.length && grid[startRow - 1]
-      && startCol < grid[startRow - 1].length && !grid[startRow - 1][startCol]?.isBlack) {
+    while (startRow > 0 && startRow - 1 < grid.length) {
+      const aboveRow = grid[startRow - 1]
+      if (!aboveRow || startCol >= aboveRow.length || aboveRow[startCol]?.isBlack) break
       startRow--
     }
 
     // Collect all cells in the down word
     let currentRow = startRow
-    while (currentRow < grid.length && grid[currentRow]
-      && startCol < grid[currentRow].length && !grid[currentRow][startCol]?.isBlack) {
-      const cell = grid[currentRow][startCol]
+    while (currentRow < grid.length) {
+      const rowCells = grid[currentRow]
+      if (!rowCells || startCol >= rowCells.length || rowCells[startCol]?.isBlack) break
+      const cell = rowCells[startCol]
       if (cell) {
         cells.push(cell)
       }
@@ -296,18 +301,20 @@ export function findWordStart(grid: Grid, row: number, col: number, direction: '
 
   if (direction === 'across') {
     // Find the leftmost cell of the word
-    while (startCol > 0 && grid[startRow]
-      && startCol - 1 < grid[startRow].length
-      && !grid[startRow][startCol - 1]?.isBlack) {
-      startCol--
+    const startRowCells = grid[startRow]
+    if (startRowCells) {
+      while (startCol > 0
+        && startCol - 1 < startRowCells.length
+        && !startRowCells[startCol - 1]?.isBlack) {
+        startCol--
+      }
     }
   }
   else {
     // Find the topmost cell of the word
-    while (startRow > 0 && startRow - 1 < grid.length
-      && grid[startRow - 1]
-      && startCol < grid[startRow - 1].length
-      && !grid[startRow - 1][startCol]?.isBlack) {
+    while (startRow > 0 && startRow - 1 < grid.length) {
+      const aboveRow = grid[startRow - 1]
+      if (!aboveRow || startCol >= aboveRow.length || aboveRow[startCol]?.isBlack) break
       startRow--
     }
   }
@@ -333,17 +340,19 @@ export function isCellInWordDirection(grid: Grid, cell: Cell, direction: 'across
 
   if (direction === 'across') {
     // Cell is part of an across word if it has a white cell to its left or right
-    const hasLeftCell = col > 0 && grid[row] && col - 1 < grid[row].length && !grid[row][col - 1]?.isBlack
-    const hasRightCell = grid[row] && col + 1 < grid[row].length && !grid[row][col + 1]?.isBlack
+    const rowCells = grid[row]
+    if (!rowCells) return false
+    const hasLeftCell = col > 0 && col - 1 < rowCells.length && !rowCells[col - 1]?.isBlack
+    const hasRightCell = col + 1 < rowCells.length && !rowCells[col + 1]?.isBlack
     return hasLeftCell || hasRightCell
   }
   else {
     // Cell is part of a down word if it has a white cell above or below it
-    const hasAboveCell = row > 0 && row - 1 < grid.length && grid[row - 1]
-      && col < grid[row - 1].length && !grid[row - 1][col]?.isBlack
-    const hasBelowCell = row + 1 < grid.length && grid[row + 1]
-      && col < grid[row + 1].length && !grid[row + 1][col]?.isBlack
-    return !!(hasAboveCell || hasBelowCell)
+    const aboveRow = row > 0 && row - 1 < grid.length ? grid[row - 1] : undefined
+    const belowRow = row + 1 < grid.length ? grid[row + 1] : undefined
+    const hasAboveCell = !!aboveRow && col < aboveRow.length && !aboveRow[col]?.isBlack
+    const hasBelowCell = !!belowRow && col < belowRow.length && !belowRow[col]?.isBlack
+    return hasAboveCell || hasBelowCell
   }
 }
 
@@ -365,7 +374,8 @@ export function findWordInSameOrientation(
   direction: 'across' | 'down',
   searchDirection: 'next' | 'previous',
 ): Cell | null {
-  if (!grid.length || !grid[0]?.length) return null
+  const cols = grid[0]?.length ?? 0
+  if (!grid.length || !cols) return null
 
   // First, find the beginning of the current word
   const startCell = findWordStart(grid, currentPosition.row, currentPosition.col, direction)
@@ -378,7 +388,7 @@ export function findWordInSameOrientation(
   if (searchDirection === 'next') {
     searchCol++ // Move right for 'next'
     // If we're at the end of a row, move to the next row
-    if (searchCol >= grid[0].length) {
+    if (searchCol >= cols) {
       searchRow++
       searchCol = 0
     }
@@ -388,7 +398,7 @@ export function findWordInSameOrientation(
     // If we're at the beginning of a row, move to the previous row
     if (searchCol < 0) {
       searchRow--
-      searchCol = grid[0].length - 1
+      searchCol = cols - 1
     }
   }
 
@@ -407,7 +417,7 @@ export function findWordInSameOrientation(
   const moveToNext = () => {
     if (searchDirection === 'next') {
       searchCol++
-      if (searchCol >= grid[0].length) {
+      if (searchCol >= cols) {
         searchRow++
         searchCol = 0
       }
@@ -417,7 +427,7 @@ export function findWordInSameOrientation(
       if (searchCol < 0) {
         searchRow--
         if (searchRow >= 0) {
-          searchCol = grid[0].length - 1
+          searchCol = cols - 1
         }
       }
     }
@@ -430,7 +440,7 @@ export function findWordInSameOrientation(
     }
     else {
       searchRow = grid.length - 1
-      searchCol = grid[0].length - 1
+      searchCol = cols - 1
     }
     wrappedAround = true
   }
@@ -445,13 +455,14 @@ export function findWordInSameOrientation(
     const cell = grid[searchRow]?.[searchCol]
 
     if (cell && !cell.isBlack && cell.number !== undefined) {
+      const searchRowCells = grid[searchRow]
       // For across words, check if this cell starts an across word
-      if (direction === 'across') {
+      if (direction === 'across' && searchRowCells) {
         // Cell is start of an across word if:
         // 1. It's the leftmost cell OR the cell to its left is black AND
         // 2. There's at least one white cell to its right (to form a word)
-        const isLeftmost = searchCol === 0 || (grid[searchRow][searchCol - 1]?.isBlack ?? true)
-        const hasRightCell = searchCol < grid[0].length - 1 && !(grid[searchRow][searchCol + 1]?.isBlack ?? true)
+        const isLeftmost = searchCol === 0 || (searchRowCells[searchCol - 1]?.isBlack ?? true)
+        const hasRightCell = searchCol < cols - 1 && !(searchRowCells[searchCol + 1]?.isBlack ?? true)
 
         if (isLeftmost && hasRightCell) {
           return cell // Found a valid across word start
