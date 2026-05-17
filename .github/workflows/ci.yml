@@ -63,7 +63,12 @@ jobs:
 
     steps:
       - uses: actions/checkout@v4
-      - run: npm i -g --force corepack && corepack enable
+      # The corepack shipped with the playwright:v1.52.0-noble image predates
+      # the current npm registry signing key and fails to fetch pnpm. Upgrade
+      # corepack before enabling it.
+      # https://github.com/nodejs/corepack/issues/612
+      - run: npm install -g corepack@latest
+      - run: corepack enable
       - uses: actions/setup-node@v4
         with:
           node-version: lts/*
