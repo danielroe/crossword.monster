@@ -9,7 +9,7 @@ interface ProcessedCrossword {
   imageData: string
 }
 
-// defineOgImage()
+defineOgImage('Default')
 
 useSeoMeta({
   title: 'crossword.monster | Scan, Solve, Share',

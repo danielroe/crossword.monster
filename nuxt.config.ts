@@ -6,8 +6,9 @@ export default defineNuxtConfig({
     '@nuxt/eslint',
     '@nuxt/fonts',
     '@nuxtjs/html-validator',
-    // 'nuxt-og-image',
+    'nuxt-og-image',
     '@nuxt/test-utils/module',
+    'vue-sonner/nuxt',
   ],
   devtools: { enabled: true },
   app: {
@@ -30,6 +31,9 @@ export default defineNuxtConfig({
   css: [
     '~/assets/css/main.css',
   ],
+  site: {
+    url: 'https://crossword.monster',
+  },
   routeRules: {
     '/': { prerender: true },
   },
