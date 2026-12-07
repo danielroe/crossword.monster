@@ -13,3 +13,8 @@ export interface Clue {
 }
 
 export type Grid = Cell[][]
+
+export interface Crossword {
+  grid: Grid
+  clues: Clue[]
+}

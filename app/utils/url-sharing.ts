@@ -1,9 +1,4 @@
-import type { Grid, Clue } from '#shared/types/grid'
-
-interface ShareableCrossword {
-  grid: Grid
-  clues: Clue[]
-}
+import type { Clue, Crossword, Grid } from '#shared/types/grid'
 
 type EncodedGrid = [pattern: string, rows: number, cols?: number]
 type EncodedClue = [number: number, text: string, direction: 'a' | 'd' /* across or down */]
@@ -47,7 +42,7 @@ export function encodeCrosswordData(grid: Grid, clues: Clue[]): string {
 /**
  * Decodes a base64 string back into crossword grid and clues
  */
-export function decodeCrosswordData(base64Data: string): ShareableCrossword | null {
+export function decodeCrosswordData(base64Data: string): Crossword | null {
   try {
     const jsonData = fromBase64(base64Data)
     const data = JSON.parse(jsonData) as EncodedCrosswordData
@@ -99,9 +94,9 @@ function fromBase64(data: string): string {
 }
 
 /**
- * Gets the current URL hash and decodes it if present
+ * Decodes the crossword data in a URL hash, if present
  */
-export function getShareDataFromUrl(hash = useRoute().hash): ShareableCrossword | null {
+export function getShareDataFromUrl(hash: string): Crossword | null {
   if (hash && hash.length > 1) {
     try {
       // Remove # prefix

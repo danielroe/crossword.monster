@@ -1,8 +1,73 @@
 @import "tailwindcss";
 
-[type='button'],
-[type='submit'],
-[type='reset'],
-button {
-  @apply focus:outline-none focus:ring-2 ring-orange-500/50 ring-offset-2;
+@theme {
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+@layer base {
+  html {
+    color-scheme: light;
+    font-family: system-ui, sans-serif;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-orange-700);
+    outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  summary {
+    cursor: pointer;
+  }
+
+  dialog::backdrop {
+    background: rgb(0 0 0 / 0.4);
+  }
+
+  dialog:modal {
+    overscroll-behavior: contain;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    dialog,
+    dialog::backdrop {
+      transition-property: opacity, scale, display, overlay;
+      transition-duration: 180ms;
+      transition-timing-function: var(--ease-out);
+      transition-behavior: allow-discrete;
+    }
+
+    dialog:not([open]) {
+      opacity: 0;
+      scale: 0.96;
+    }
+
+    dialog:not([open])::backdrop {
+      opacity: 0;
+    }
+
+    @starting-style {
+      dialog[open] {
+        opacity: 0;
+        scale: 0.96;
+      }
+
+      dialog[open]::backdrop {
+        opacity: 0;
+      }
+    }
+  }
+}
+
+@utility pressable {
+  @media (prefers-reduced-motion: no-preference) {
+    transition-property: color, background-color, scale;
+    transition-duration: 160ms;
+    transition-timing-function: var(--ease-out);
+
+    &:active:not(:disabled) {
+      scale: 0.97;
+    }
+  }
 }

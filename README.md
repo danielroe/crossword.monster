@@ -14,7 +14,8 @@ A web application that allows users to scan crossword puzzles from images. The a
 
 - **Nuxt.js**: Vue-based framework for server-side rendering and static site generation
 - **Tailwind CSS**: Utility-first CSS framework for responsive design
-- **OpenCV.js**: Computer vision library for image processing and grid detection
+- **VueUse**: Composables for file selection, drag and drop, focus tracking, and clipboard access
+- **Web Workers**: Run the dependency-free grid detection pipeline off the main thread
 - **Tesseract.js**: Optical character recognition for extracting text and numbers
 
 ## Getting Started

@@ -1,6 +1,8 @@
 {
   "name": "crossword.monster",
   "short_name": "crossword",
+  "description": "Scan, solve, and share crossword puzzles with friends",
+  "start_url": "/",
   "icons": [
     {
       "src": "/web-app-manifest-192x192.png",
@@ -15,7 +17,7 @@
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#ffffff",
-  "background_color": "#ffffff",
+  "theme_color": "#ca3500",
+  "background_color": "#fff7ed",
   "display": "standalone"
 }

@@ -1,167 +1,70 @@
 <script setup lang="ts">
 import { PhotoIcon } from '@heroicons/vue/24/outline'
+import { useDropZone, useEventListener, useFileDialog } from '@vueuse/core'
+import { toast } from 'vue-sonner'
 
 const emit = defineEmits<{
-  uploaded: [imageData: string]
+  uploaded: [image: Blob]
 }>()
 
-const fileInput = useTemplateRef('file')
-const isDraggingOver = ref(false)
-const imagePreview = ref<string | null>(null)
-const isLoading = ref(false)
+const dropZone = useTemplateRef('dropZone')
+const hintId = useId()
 
-function handleFileSelect(files: FileList | undefined) {
-  if (!files || files.length === 0) return
+const { open, onChange } = useFileDialog({ accept: 'image/*', multiple: false, reset: true })
+onChange(files => selectImage(files?.[0]))
 
-  const file = files[0]
-  if (!file?.type.startsWith('image/')) {
-    alert('Please upload an image file')
+const { isOverDropZone } = useDropZone(dropZone, {
+  multiple: false,
+  preventDefaultForUnhandled: true,
+  onDrop: files => selectImage(files?.[0]),
+})
+
+useEventListener('paste', (event: ClipboardEvent) => {
+  const image = Array.from(event.clipboardData?.files ?? []).find(file => file.type.startsWith('image/'))
+  if (!image) return
+  event.preventDefault()
+  selectImage(image)
+})
+
+function selectImage(file: File | null | undefined) {
+  if (!file) return
+  if (!file.type.startsWith('image/')) {
+    toast.error('That file is not an image. Choose a photo or screenshot of a crossword.')
     return
   }
-
-  isLoading.value = true
-
-  const reader = new FileReader()
-  reader.onload = (e) => {
-    if (typeof e.target?.result === 'string') {
-      imagePreview.value = e.target.result
-      emit('uploaded', e.target.result)
-    }
-    isLoading.value = false
-  }
-  reader.readAsDataURL(file)
-
-  // Reset file inputs so the same file can be selected again if needed
-  if (fileInput.value) fileInput.value.value = ''
+  emit('uploaded', file)
 }
-
-function handleInputChange(event: Event) {
-  handleFileSelect((event.target as HTMLInputElement | null)?.files ?? undefined)
-}
-
-function triggerFileInput() {
-  fileInput.value?.click()
-}
-
-function handleDrop(e: DragEvent) {
-  isDraggingOver.value = false
-  const files = e.dataTransfer?.files
-  handleFileSelect(files)
-}
-
-function handlePaste(e: ClipboardEvent) {
-  const items = e.clipboardData?.items
-  if (!items) return
-
-  for (let i = 0; i < items.length; i++) {
-    const item = items[i]
-    if (item && item.type.indexOf('image') !== -1) {
-      const blob = item.getAsFile()
-      if (blob) {
-        const files = new DataTransfer()
-        files.items.add(blob)
-        handleFileSelect(files.files)
-        return
-      }
-    }
-  }
-}
-
-onMounted(() => {
-  document.addEventListener('paste', handlePaste)
-})
-
-onUnmounted(() => {
-  document.removeEventListener('paste', handlePaste)
-})
 </script>
 
 <template>
   <div
-    class="relative w-full max-w-2xl mx-auto"
-    @dragover.prevent="isDraggingOver = true"
-    @dragleave="isDraggingOver = false"
-    @drop.prevent="handleDrop"
+    ref="dropZone"
+    class="relative mx-auto w-full max-w-2xl rounded-lg border-2 border-dashed p-6 text-center transition-colors sm:p-12"
+    :class="isOverDropZone ? 'border-orange-600 bg-orange-100' : 'border-gray-300 hover:border-gray-400'"
   >
-    <div
-      v-if="!imagePreview"
-      :class="[
-        'border-2 border-dashed rounded-lg p-6 sm:p-12 text-center cursor-pointer transition-colors',
-        isDraggingOver ? 'border-orange-500 bg-orange-50' : 'border-gray-300 hover:border-gray-400',
-      ]"
-      @click="triggerFileInput"
+    <PhotoIcon class="mx-auto size-12 text-orange-600" />
+
+    <p class="mt-4 text-sm font-semibold text-gray-700">
+      Upload a crossword image
+    </p>
+    <p
+      :id="hintId"
+      class="mt-1 text-sm text-gray-600"
     >
-      <input
-        id="file-input"
-        ref="file"
-        type="file"
-        accept="image/*"
-        class="hidden"
-        @change="handleInputChange"
-      >
+      Drag and drop, take a photo, or paste an image
+    </p>
 
-      <PhotoIcon class="mx-auto h-12 w-12 text-orange-400" />
-
-      <div class="mt-4 flex flex-col text-sm text-gray-600">
-        <label
-          class="font-semibold"
-          for="file-input"
-        >
-          Upload a crossword image
-        </label>
-        <p class="mt-1">
-          Drag and drop, take a photo, or paste an image
-        </p>
-      </div>
-
-      <button
-        type="button"
-        class="mt-4 inline-flex items-center px-4 py-2 border border-transparent text-sm font-medium rounded-md shadow-sm text-white bg-orange-500 hover:bg-orange-600 focus:outline-none focus:ring-2 ring-orange-500 focus:ring-offset-2"
-      >
-        Select image
-      </button>
-
-      <p class="mt-2 text-xs text-gray-500">
-        PNG, JPG, GIF up to 10MB
-      </p>
-    </div>
-
-    <div
-      v-else
-      class="relative"
+    <button
+      type="button"
+      class="mt-4 inline-flex items-center rounded-md bg-orange-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-orange-800 after:absolute after:inset-0 after:rounded-lg after:content-['']"
+      :aria-describedby="hintId"
+      @click="open()"
     >
-      <img
-        :src="imagePreview"
-        alt="Uploaded crossword"
-        class="w-full rounded-lg shadow-lg"
-      >
+      Select image
+    </button>
 
-      <button
-        type="button"
-        class="absolute top-2 right-2 bg-white rounded-full p-2 hover:bg-orange-50 transition-colors focus:outline-none focus:ring-2 ring-orange-500"
-        @click="imagePreview = null"
-      >
-        <span class="sr-only">Remove image</span>
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          class="h-5 w-5 text-gray-700"
-          viewBox="0 0 20 20"
-          fill="currentColor"
-        >
-          <path
-            fill-rule="evenodd"
-            d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z"
-            clip-rule="evenodd"
-          />
-        </svg>
-      </button>
-
-      <div
-        v-if="isLoading"
-        class="absolute inset-0 flex items-center justify-center bg-white bg-opacity-75 rounded-lg"
-      >
-        <div class="animate-spin rounded-full h-10 w-10 border-t-2 border-b-2 border-orange-500" />
-      </div>
-    </div>
+    <p class="mt-2 text-xs text-gray-600">
+      PNG, JPG, WebP or any other image format
+    </p>
   </div>
 </template>
