@@ -9,11 +9,10 @@ interface ProcessedCrossword {
   imageData: string
 }
 
-defineOgImage('Default')
-
 useSeoMeta({
   title: 'crossword.monster | Scan, Solve, Share',
   description: 'Scan, solve, and share crossword puzzles with friends',
+  ogImage: 'https://crossword.monster/og.png',
 })
 
 const uploadedImageData = ref<string | null>(null)

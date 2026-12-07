@@ -21,7 +21,7 @@ A web application that allows users to scan crossword puzzles from images. The a
 
 ### Prerequisites
 
-- Node.js (v20 or higher)
+- Node.js (v22.22+, v24.15+, or v26+)
 - pnpm
 
 ### Installation
@@ -50,10 +50,7 @@ Visit http://localhost:3000 in your browser.
 ## Building for Production
 
 ```bash
-# Generate static files
-pnpm generate
-
-# Build for production
+# Generate the static site into .output/public
 pnpm build
 ```
 

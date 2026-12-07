@@ -5,8 +5,6 @@ export default defineNuxtConfig({
   modules: [
     '@nuxt/eslint',
     '@nuxt/fonts',
-    '@nuxtjs/html-validator',
-    'nuxt-og-image',
     '@nuxt/test-utils/module',
     'vue-sonner/nuxt',
   ],
@@ -31,17 +29,8 @@ export default defineNuxtConfig({
   css: [
     '~/assets/css/main.css',
   ],
-  site: {
-    url: 'https://crossword.monster',
-  },
   routeRules: {
     '/': { prerender: true },
-  },
-  future: {
-    compatibilityVersion: 4,
-  },
-  experimental: {
-    noVueServer: true,
   },
   compatibilityDate: '2024-04-03',
   vite: {
@@ -52,8 +41,7 @@ export default defineNuxtConfig({
       stylistic: true,
     },
   },
-  // Ensure that any HTML validation errors are treated as build errors
-  htmlValidator: {
-    failOnError: true,
+  server: {
+    builder: 'vite',
   },
 })

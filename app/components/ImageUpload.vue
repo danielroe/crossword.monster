@@ -35,6 +35,10 @@ function handleFileSelect(files: FileList | undefined) {
   if (fileInput.value) fileInput.value.value = ''
 }
 
+function handleInputChange(event: Event) {
+  handleFileSelect((event.target as HTMLInputElement | null)?.files ?? undefined)
+}
+
 function triggerFileInput() {
   fileInput.value?.click()
 }
@@ -93,7 +97,7 @@ onUnmounted(() => {
         type="file"
         accept="image/*"
         class="hidden"
-        @change="handleFileSelect($event.target.files)"
+        @change="handleInputChange"
       >
 
       <PhotoIcon class="mx-auto h-12 w-12 text-orange-400" />
