@@ -36,7 +36,7 @@ export function encodeCrosswordData(grid: Grid, clues: Clue[]): string {
 
     // Convert to JSON and encode
     const jsonData = JSON.stringify(data)
-    return btoa(jsonData)
+    return toBase64(jsonData)
   }
   catch (error) {
     console.error('Error encoding crossword data:', error)
@@ -49,7 +49,7 @@ export function encodeCrosswordData(grid: Grid, clues: Clue[]): string {
  */
 export function decodeCrosswordData(base64Data: string): ShareableCrossword | null {
   try {
-    const jsonData = atob(base64Data)
+    const jsonData = fromBase64(base64Data)
     const data = JSON.parse(jsonData) as EncodedCrosswordData
 
     if (!Array.isArray(data)) {
@@ -78,6 +78,23 @@ export function decodeCrosswordData(base64Data: string): ShareableCrossword | nu
   catch (error) {
     console.error('Error decoding crossword data:', error)
     return null
+  }
+}
+
+function toBase64(text: string): string {
+  let binary = ''
+  for (const byte of new TextEncoder().encode(text)) binary += String.fromCharCode(byte)
+  return btoa(binary)
+}
+
+function fromBase64(data: string): string {
+  const binary = atob(data)
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(Uint8Array.from(binary, c => c.charCodeAt(0)))
+  }
+  catch {
+    // Links encoded as Latin-1 remain readable.
+    return binary
   }
 }
 

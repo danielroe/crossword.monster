@@ -55,6 +55,20 @@ describe('encodeCrosswordData and decodeCrosswordData', () => {
     expect(decoded).toMatchObject({ grid, clues })
   })
 
+  it('round-trips clues with characters outside Latin-1', () => {
+    const grid: Grid = [[{ row: 0, col: 0, isBlack: false }]]
+    const clues: Clue[] = [{ number: 1, direction: 'across', text: '“I mean, obviously!” – Bard’s café (4)' }]
+
+    expect(decodeCrosswordData(encodeCrosswordData(grid, clues))?.clues).toStrictEqual(clues)
+  })
+
+  it('decodes links encoded as Latin-1', () => {
+    const { pattern } = compressGrid([[{ isBlack: false }]])
+    const encoded = btoa(JSON.stringify([[pattern, 1], [1, 'Café (4)', 'a']]))
+
+    expect(decodeCrosswordData(encoded)?.clues).toStrictEqual([{ number: 1, direction: 'across', text: 'Café (4)' }])
+  })
+
   it('handles edge cases gracefully', () => {
     // Empty grid and no clues
     const emptyGrid: Grid = []
