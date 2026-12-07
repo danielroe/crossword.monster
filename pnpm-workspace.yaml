@@ -5,3 +5,6 @@ allowBuilds:
   sharp: true
   simple-git-hooks: true
   tesseract.js: true
+minimumReleaseAgeExclude:
+  - '@vue/language-core@3.4.1'
+  - vue-tsc@3.4.1
