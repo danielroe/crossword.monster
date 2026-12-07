@@ -1,8 +1,7 @@
-ignoredBuiltDependencies:
-  - '@parcel/watcher'
-  - esbuild
-onlyBuiltDependencies:
-  - '@tailwindcss/oxide'
-  - sharp
-  - simple-git-hooks
-  - tesseract.js
+allowBuilds:
+  '@parcel/watcher': false
+  '@tailwindcss/oxide': true
+  esbuild: false
+  sharp: true
+  simple-git-hooks: true
+  tesseract.js: true

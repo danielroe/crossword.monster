@@ -18,7 +18,7 @@
     "test:unit": "vitest",
     "test:nuxt": "vitest --project nuxt",
     "test:browser": "playwright test test/browser",
-    "test:browser:update": "docker run --rm --network host -v $(pwd):/work/ -v /tmp/playwright-node-modules:/work/node_modules -w /work/ -it mcr.microsoft.com/playwright:v1.65.2-noble bash -c 'npm i -g pnpm@10.11.0 && pnpm i && pnpm playwright test test/browser --update-snapshots'"
+    "test:browser:update": "docker run --rm --network host -v $(pwd):/work/ -v /tmp/playwright-node-modules:/work/node_modules -w /work/ -it mcr.microsoft.com/playwright:v1.65.2-noble bash -c 'npm i -g pnpm@11.29.0 && pnpm i && pnpm playwright test test/browser --update-snapshots'"
   },
   "dependencies": {
     "@heroicons/vue": "^2.2.0",
@@ -35,6 +35,7 @@
     "vue-sonner": "^2.0.9"
   },
   "devDependencies": {
+    "@nuxt/devtools": "4.3.0",
     "@nuxt/test-utils": "4.4.0",
     "@playwright/test": "1.65.2",
     "@vue/test-utils": "2.6.0",
@@ -56,5 +57,5 @@
       "npx eslint --fix"
     ]
   },
-  "packageManager": "pnpm@10.11.0"
+  "packageManager": "pnpm@11.29.0"
 }
