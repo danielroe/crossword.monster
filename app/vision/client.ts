@@ -31,11 +31,28 @@ function connect(worker: Worker) {
   }
 }
 
+/** tesseract.js fetches these at runtime; the `tesseract-assets` module copies the files into `public/` at build time. */
+const ocrAssets = {
+  workerPath: '/tesseract/worker.min.js',
+  corePath: '/tesseract/core',
+  langPath: '/tesseract/lang',
+}
+
 async function createOcr() {
-  const { createWorker, PSM } = await import('tesseract.js')
-  const ocr = await createWorker('eng')
-  await ocr.setParameters({ tessedit_pageseg_mode: PSM.AUTO, preserve_interword_spaces: '1' })
-  return ocr
+  const { createWorker, OEM, PSM } = await import('tesseract.js')
+  try {
+    const ocr = await createWorker('eng', OEM.LSTM_ONLY, ocrAssets)
+    await ocr.setParameters({ tessedit_pageseg_mode: PSM.AUTO, preserve_interword_spaces: '1' })
+    return ocr
+  }
+  catch (cause) {
+    throw new Error('Couldn\'t load text recognition. Check your connection and try again.', { cause })
+  }
+}
+
+function asError(thrown: unknown) {
+  if (thrown instanceof Error) return thrown
+  return new Error(typeof thrown === 'string' && thrown ? thrown : 'Image processing failed')
 }
 
 /**
@@ -54,6 +71,9 @@ export async function scanCrossword(image: Blob, onProgress: (message: string) =
   signal?.addEventListener('abort', abort, { once: true })
   try {
     return await Promise.race([scan(vision, ocrReady, image, onProgress), aborted.promise])
+  }
+  catch (error) {
+    throw signal?.aborted ? error : asError(error)
   }
   finally {
     signal?.removeEventListener('abort', abort)

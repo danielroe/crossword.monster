@@ -38,7 +38,7 @@ async function processImage(image: Blob, signal: AbortSignal) {
   catch (error) {
     if (signal.aborted) return
     console.error('Error processing crossword:', error)
-    emit('error', (error as Error).message || 'Failed to process crossword image')
+    emit('error', error instanceof Error ? error.message : 'Failed to process crossword image')
   }
   finally {
     if (!signal.aborted) {

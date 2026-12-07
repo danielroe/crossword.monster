@@ -27,6 +27,7 @@
     "@nuxt/image": "^2.2.1",
     "@nuxt/scripts": "^1.3.15",
     "@tailwindcss/vite": "^4.3.5",
+    "@tesseract.js-data/eng": "^1.0.0",
     "@vueuse/core": "^15.1.0",
     "nuxt": "npm:nuxt-nightly@5x",
     "tesseract.js": "^7.0.0",
