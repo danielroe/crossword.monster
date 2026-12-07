@@ -16,7 +16,7 @@ export default defineNuxtConfig({
         { charset: 'utf-8' },
         { name: 'viewport', content: 'width=device-width, initial-scale=1' },
         { name: 'text-scale', content: 'scale' },
-        { name: 'theme-color', content: '#ca3500' },
+        { name: 'theme-color', content: '#0b1318' },
       ],
       link: [
         { rel: 'icon', type: 'image/png', href: '/favicon-96x96.png', sizes: '96x96' },
@@ -42,6 +42,14 @@ export default defineNuxtConfig({
     config: {
       stylistic: true,
     },
+  },
+  fonts: {
+    families: [
+      { name: 'Archivo', provider: 'google', weights: [400, 500, 600], subsets: ['latin'] },
+      { name: 'Literata', provider: 'google', weights: [400], subsets: ['latin'] },
+    ],
+    defaults: { styles: ['normal'], subsets: ['latin'], preload: true },
+    processCSSVariables: 'font-prefixed-only',
   },
   server: {
     builder: 'vite',

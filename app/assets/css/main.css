@@ -1,19 +1,86 @@
 @import "tailwindcss";
 
 @theme {
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --font-sans: "Archivo", ui-sans-serif, system-ui, sans-serif;
+  --font-serif: "Literata", Georgia, serif;
+
+  /* the room: housing, rails, seams */
+  --color-room-950: #070c0f;
+  --color-room-900: #0b1318;
+  --color-room-850: #101b22;
+  --color-room-800: #152630;
+  --color-room-700: #1d3441;
+
+  /* steel: silkscreened labels, hairlines, secondary text */
+  --color-steel-600: #3f5967;
+  --color-steel-500: #5f7a88;
+  --color-steel-400: #8aa3b0;
+  --color-steel-300: #aac2cd;
+  --color-steel-200: #cadde5;
+
+  /* the plate: backlit glass the puzzle sits on */
+  --color-plate-50: #f6fafc;
+  --color-plate-100: #eaf2f6;
+  --color-plate-200: #d6e7ee;
+  --color-plate-300: #b3cbd6;
+
+  /* ink: printed matter on the plate */
+  --color-ink-900: #0e2029;
+  --color-ink-800: #17303c;
+  --color-ink-700: #2b4a58;
+
+  /* the lamp: one accent, and it always means "you are here" */
+  --color-lamp-500: #cf8f36;
+  --color-lamp-400: #e6a94f;
+  --color-lamp-300: #f0c37c;
+  --color-lamp-100: #f8e7cb;
+
+  /* the reticle: the scan read this with doubt */
+  --color-reticle-600: #a9422c;
+  --color-reticle-500: #c4543c;
+  --color-reticle-100: #f5dfd9;
+
+  --ease-plate: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 @layer base {
   html {
-    color-scheme: light;
-    font-family: system-ui, sans-serif;
+    color-scheme: dark;
+    font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
+    accent-color: var(--color-lamp-400);
+  }
+
+  body {
+    background: var(--color-room-900);
+    color: var(--color-steel-200);
+  }
+
+  ::selection {
+    background: var(--color-lamp-300);
+    color: var(--color-ink-900);
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-orange-700);
+    outline: 2px solid var(--color-lamp-400);
     outline-offset: 2px;
+  }
+
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-steel-600) transparent;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--color-steel-600);
+    border: 3px solid transparent;
+    border-radius: 999px;
+    background-clip: content-box;
   }
 
   button:not(:disabled),
@@ -21,8 +88,12 @@
     cursor: pointer;
   }
 
+  button:disabled {
+    cursor: not-allowed;
+  }
+
   dialog::backdrop {
-    background: rgb(0 0 0 / 0.4);
+    background: rgb(4 8 10 / 0.76);
   }
 
   dialog:modal {
@@ -34,13 +105,13 @@
     dialog::backdrop {
       transition-property: opacity, scale, display, overlay;
       transition-duration: 180ms;
-      transition-timing-function: var(--ease-out);
+      transition-timing-function: var(--ease-plate);
       transition-behavior: allow-discrete;
     }
 
     dialog:not([open]) {
       opacity: 0;
-      scale: 0.96;
+      scale: 0.97;
     }
 
     dialog:not([open])::backdrop {
@@ -50,24 +121,69 @@
     @starting-style {
       dialog[open] {
         opacity: 0;
-        scale: 0.96;
+        scale: 0.97;
       }
 
       dialog[open]::backdrop {
         opacity: 0;
       }
     }
+
+    .plate-in {
+      animation: plate-in 480ms var(--ease-plate) both;
+    }
+
+    .sweep {
+      animation: sweep 2.4s var(--ease-plate) infinite;
+    }
+  }
+
+  @keyframes plate-in {
+    from {
+      opacity: 0;
+      filter: blur(7px);
+    }
+
+    to {
+      opacity: 1;
+      filter: blur(0);
+    }
+  }
+
+  @keyframes sweep {
+    0% {
+      top: -2%;
+      opacity: 0;
+    }
+
+    12% {
+      opacity: 1;
+    }
+
+    88% {
+      opacity: 1;
+    }
+
+    100% {
+      top: 100%;
+      opacity: 0;
+    }
   }
 }
 
 @utility pressable {
   @media (prefers-reduced-motion: no-preference) {
-    transition-property: color, background-color, scale;
-    transition-duration: 160ms;
-    transition-timing-function: var(--ease-out);
+    transition-property: color, background-color, border-color, scale;
+    transition-duration: 150ms;
+    transition-timing-function: var(--ease-plate);
 
     &:active:not(:disabled) {
-      scale: 0.97;
+      scale: 0.975;
     }
   }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
 }

@@ -4,17 +4,19 @@ import { createWorker, PSM } from 'tesseract.js'
 import type { Worker } from 'tesseract.js'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { encodeBmp } from '../../../app/vision/bmp'
-import type { OcrLine } from '../../../app/vision/clues'
-import { gridSlots, readClues } from '../../../app/vision/clues'
+import { gridSlots, readClues, toOcrLines, usableClues } from '../../../app/vision/clues'
 import { detectGrid } from '../../../app/vision/grid'
 import { flattenBackground, prepareClueSheet } from '../../../app/vision/page'
+import { loadDictionary } from '../../../app/vision/spelling'
 import { loadGray } from './fixtures'
 
 const cachePath = fileURLToPath(new URL('../../../node_modules/.cache/tesseract', import.meta.url))
 
 let worker: Worker
+let dictionary: Set<string>
 
 beforeAll(async () => {
+  dictionary = await loadDictionary()
   mkdirSync(cachePath, { recursive: true })
   worker = await createWorker('eng', 1, { cachePath })
   await worker.setParameters({ tessedit_pageseg_mode: PSM.AUTO, preserve_interword_spaces: '1' })
@@ -33,10 +35,7 @@ async function read(name: string) {
     page: async variant => encodeBmp(variant === 'flat' ? flattenBackground(sheet.image) : sheet.image),
     recognise: async (image, rectangle) => {
       const { data } = await worker.recognize(Buffer.from(image), { rectangle }, { blocks: true, text: true })
-      return (data.blocks ?? [])
-        .flatMap(b => b.paragraphs.flatMap(p => p.lines))
-        .map((l): OcrLine => ({ text: l.text.replace(/\s+/g, ' ').trim(), bbox: l.bbox }))
-        .filter(l => l.text)
+      return toOcrLines(data.blocks, dictionary)
     },
   })
   return { slots: slots ?? [], clues, confirmed: clues.filter(c => c.verdict === 'ok') }
@@ -93,5 +92,15 @@ describe('readClues', { timeout: 120_000 }, () => {
   ] as const)('should confirm most clues in %s', async (name, minimum) => {
     const { confirmed } = await read(name)
     expect(confirmed.length).toBeGreaterThanOrEqual(minimum)
+  })
+
+  it('should keep a partial reading whose clues check out', async () => {
+    const { slots, clues } = await read('guardian-photo')
+    expect(usableClues(clues, slots).length).toBeGreaterThan(0)
+  })
+
+  it.each(['newspaper-in-lap', 'synthetic-worst'])('should drop a reading of %s that is mostly noise', async (name) => {
+    const { slots, clues } = await read(name)
+    expect(usableClues(clues, slots)).toEqual([])
   })
 })

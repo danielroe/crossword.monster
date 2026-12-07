@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assignCellNumbers } from '../../../app/utils/grid-utils'
 import type { OcrLine, Slot } from '../../../app/vision/clues'
-import { attachHangingNumbers, gridSlots, mergeReadings, parseClues, readClues, resolveClue } from '../../../app/vision/clues'
+import { attachHangingNumbers, gridSlots, mergeReadings, parseClues, readClues, resolveClue, toOcrLines, usableClues } from '../../../app/vision/clues'
 import { expectedGrid } from './fixtures'
 
 const cellsFrom = (text: string) => text.split('\n').map(row => [...row].map(ch => ({ isBlack: ch === '#' })))
@@ -125,7 +125,7 @@ describe('readClues', () => {
         return new Uint8Array()
       },
       recognise: async () => readings[Math.min(call++, readings.length - 1)]!,
-      onPass: pass => progress.push(pass),
+      onRegion: ({ pass }) => progress.push(pass),
     })
     return { ...result, variants, progress }
   }
@@ -150,6 +150,41 @@ describe('readClues', () => {
     expect(result).toMatchObject({ passes: 3, variants: ['plain', 'flat'], progress: [1, 2, 3] })
     expect(result.clues.map(c => c.text)).toEqual(['First (5)', 'Second (4)'])
   })
+
+  it('should report each region before reading it', async () => {
+    const left = { left: 0, top: 0, width: 50, height: 100 }
+    const right = { left: 50, top: 0, width: 50, height: 100 }
+    const regions: unknown[] = []
+    await readClues({
+      slots,
+      partitions: { columns: [left, right] },
+      page: async () => new Uint8Array(),
+      recognise: async (_, rectangle) => rectangle === left ? lines('Across', '1 First (5)', 'Down', '1 Second (4)') : [],
+      onRegion: region => regions.push(region),
+    })
+    expect(regions).toEqual([
+      { pass: 1, passes: 2, variant: 'plain', rectangles: [left, right], index: 0 },
+      { pass: 1, passes: 2, variant: 'plain', rectangles: [left, right], index: 1 },
+    ])
+  })
+})
+
+describe('toOcrLines', () => {
+  const bbox = { x0: 0, y0: 0, x1: 100, y1: 20 }
+  const blocks = [{
+    paragraphs: [{
+      lines: [
+        { words: [{ text: '1', confidence: 95 }, { text: 'goller', confidence: 40 }], bbox },
+        { words: [{ text: '  ', confidence: 95 }], bbox },
+      ],
+    }],
+  }]
+
+  it('should join words, drop blank lines and correct misreads with a dictionary', () => {
+    expect(toOcrLines(blocks, new Set(['golfer']))).toEqual([{ text: '1 golfer', bbox }])
+    expect(toOcrLines(blocks)).toEqual([{ text: '1 goller', bbox }])
+    expect(toOcrLines(null)).toEqual([])
+  })
 })
 
 describe('mergeReadings', () => {
@@ -161,5 +196,33 @@ describe('mergeReadings', () => {
       { source: 'third', clues: parseClues([['Across', '1 Also fine (5)']]) },
     ], slots)
     expect(merged).toMatchObject([{ text: 'Correct (5)', source: 'second', verdict: 'ok' }])
+  })
+})
+
+describe('usableClues', () => {
+  const slots: Slot[] = Array.from({ length: 10 }, (_, k) => ({ number: k + 1, direction: 'across', length: 5 }))
+  const read = (texts: string[]) => mergeReadings([{ source: 'page', clues: parseClues([['Across', ...texts]]) }], slots)
+
+  it('should keep the clues when enough entries are confirmed', () => {
+    const clues = read(['1 One (5)', '2 Two (5)', '3 Three (5)', '4 Garbled (9)'])
+    expect(usableClues(clues, slots)).toBe(clues)
+  })
+
+  it('should drop every clue when too few entries are confirmed', () => {
+    const clues = read(['1 One (5)', '2 Two (5)', '3 Garbled (9)', '4 Noise', '5 More noise (2)'])
+    expect(usableClues(clues, slots)).toEqual([])
+  })
+
+  it('should not count unenumerated noise as confirmed when some clues are enumerated', () => {
+    const clues = read(['1 One (5)', '2 Two (5)', '3 Noise', '4 Noise', '5 Noise', '6 Noise', '7 Noise'])
+    expect(usableClues(clues, slots)).toEqual([])
+  })
+
+  it('should count unenumerated clues as confirmed in an unenumerated puzzle', () => {
+    expect(usableClues(read(['1 One', '2 Two', '3 Three']), slots)).toHaveLength(3)
+  })
+
+  it('should drop clues when there is no grid to check them against', () => {
+    expect(usableClues(read(['1 One (5)']), [])).toEqual([])
   })
 })

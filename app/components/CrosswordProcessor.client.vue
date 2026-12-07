@@ -1,6 +1,9 @@
 <script setup lang="ts">
 import { useObjectUrl } from '@vueuse/core'
-import type { Clue, Crossword } from '#shared/types/grid'
+import type { Clue, Crossword, ScanSource } from '#shared/types/grid'
+import type { ScanProgress } from '~/vision/client'
+import type { Point } from '~/vision/geometry'
+import { applyHomography, perspectiveTransform } from '~/vision/geometry'
 
 const props = defineProps<{
   image: Blob
@@ -13,38 +16,104 @@ const emit = defineEmits<{
 
 const preview = useObjectUrl(() => props.image)
 const isProcessing = ref(false)
-const progressMessage = ref('')
+const found = shallowRef<Extract<ScanProgress, { stage: 'detected' }> | null>(null)
+const reading = shallowRef<Extract<ScanProgress, { stage: 'reading' }> | null>(null)
+const pageUrl = useObjectUrl(() => reading.value?.page)
+
+const status = computed(() => {
+  if (reading.value) return 'Reading the clues'
+  if (found.value) return `Found the ${found.value.grid.rows} × ${found.value.grid.cols} grid`
+  return isProcessing.value ? 'Looking for the grid' : ''
+})
+
+const detail = computed(() => {
+  if (!reading.value) return found.value ? 'Starting the text reader' : ''
+  const { pass, variant, rectangles, index } = reading.value.region
+  const block = rectangles.length > 1 ? `, block ${index + 1} of ${rectangles.length}` : ''
+  return `Pass ${pass}${variant === 'flat' ? ' with shadows evened out' : ''}${block}`
+})
+
+const outline = computed(() => {
+  if (!found.value) return null
+  const { corners, rows, cols } = found.value.grid
+  const homography = perspectiveTransform([[0, 0], [1, 0], [1, 1], [0, 1]], corners)
+  if (!homography) return null
+  const at = (u: number, v: number) => applyHomography(homography, [u, v]).map(n => n.toFixed(1)).join(' ')
+  const path = (points: Point[]) => `M${points.map(([u, v]) => at(u, v)).join('L')}`
+  const lines = [
+    ...Array.from({ length: rows - 1 }, (_, k) => path([[0, (k + 1) / rows], [1, (k + 1) / rows]])),
+    ...Array.from({ length: cols - 1 }, (_, k) => path([[(k + 1) / cols, 0], [(k + 1) / cols, 1]])),
+  ]
+  const { width, height } = found.value.image
+  return {
+    frame: `${path([[0, 0], [1, 0], [1, 1], [0, 1]])}Z`,
+    shade: `M0 0H${width}V${height}H0Z${path([[0, 0], [0, 1], [1, 1], [1, 0]])}Z`,
+    lattice: lines.join(''),
+  }
+})
+
+const placedCells = computed(() => {
+  const grid = reading.value?.grid
+  const cells = found.value?.grid.cells
+  if (!grid || !cells) return []
+  const width = grid.width / (cells[0]?.length ?? 1)
+  const height = grid.height / cells.length
+  return cells.flatMap((row, r) => row.map((cell, c) => ({
+    key: `${r}-${c}`,
+    x: grid.left + c * width,
+    y: grid.top + r * height,
+    width,
+    height,
+    row: r,
+    ...cell,
+  })))
+})
 
 async function processImage(image: Blob, signal: AbortSignal) {
   isProcessing.value = true
-  progressMessage.value = 'Loading image…'
+  found.value = null
+  reading.value = null
 
   try {
-    const { scanCrossword } = await import('~/vision/client')
-    const scan = await scanCrossword(image, (message) => {
-      progressMessage.value = message
+    const { isEnumerated, scanCrossword } = await import('~/vision/client')
+    const scan = await scanCrossword(image, (progress) => {
+      if (progress.stage === 'detected') found.value = progress
+      else if (progress.stage === 'reading') reading.value = progress
     }, signal)
     if (!scan) {
-      throw new Error('Could not find a crossword grid in this image')
+      throw new Error('Couldn\'t find a crossword grid in that photo. Try again with the whole grid in frame and even light.')
     }
 
-    const grid = assignCellNumbers(scan.grid.cells.map((cells, row) => cells.map((cell, col) => ({ row, col, isBlack: cell.isBlack }))))
+    const grid = assignCellNumbers(scan.grid.cells.map((cells, row) => cells.map((cell, col) => ({
+      row,
+      col,
+      isBlack: cell.isBlack,
+      uncertain: cell.repaired,
+    }))))
+    const enumerated = isEnumerated(scan.clues)
     const clues = scan.clues
       .filter(clue => clue.verdict !== 'no-slot')
-      .map(({ number, direction, text }): Clue => ({ number, direction, text }))
+      .map(({ number, direction, text, verdict }): Clue => ({
+        number,
+        direction,
+        text,
+        uncertain: verdict === 'length-mismatch' || (verdict === 'no-enumeration' && enumerated),
+      }))
+    const source: ScanSource = {
+      corners: scan.grid.corners.map(([x, y]) => [x / scan.image.width, y / scan.image.height]),
+      rows: scan.grid.rows,
+      cols: scan.grid.cols,
+    }
 
-    emit('processed', { grid, clues })
+    emit('processed', { grid, clues, source })
   }
   catch (error) {
     if (signal.aborted) return
     console.error('Error processing crossword:', error)
-    emit('error', error instanceof Error ? error.message : 'Failed to process crossword image')
+    emit('error', error instanceof Error ? error.message : 'Couldn\'t read that photo.')
   }
   finally {
-    if (!signal.aborted) {
-      isProcessing.value = false
-      progressMessage.value = ''
-    }
+    if (!signal.aborted) isProcessing.value = false
   }
 }
 
@@ -56,79 +125,196 @@ watch(() => props.image, (image, _, onCleanup) => {
 </script>
 
 <template>
-  <div class="flex flex-col items-center gap-4">
-    <img
-      v-if="preview"
-      :src="preview"
-      alt="Uploaded crossword"
-      class="max-h-64 w-auto rounded-lg border border-orange-200 bg-white object-contain shadow-sm"
-    >
+  <div>
+    <PlatePanel class="plate-in">
+      <div class="p-2.5">
+        <div class="relative overflow-hidden bg-room-950">
+          <Transition
+            name="plate-swap"
+            mode="out-in"
+          >
+            <div
+              v-if="reading && pageUrl"
+              key="page"
+              class="relative"
+            >
+              <img
+                :src="pageUrl"
+                alt="Your photo, straightened"
+                class="block max-h-[44vh] w-full object-contain"
+              >
+              <svg
+                class="pointer-events-none absolute inset-0 size-full"
+                :viewBox="`0 0 ${reading.size.width} ${reading.size.height}`"
+                preserveAspectRatio="xMidYMid meet"
+                aria-hidden="true"
+              >
+                <rect
+                  v-for="cell in placedCells"
+                  :key="cell.key"
+                  class="fill-in"
+                  :style="{ animationDelay: `${cell.row * 30}ms` }"
+                  :x="cell.x"
+                  :y="cell.y"
+                  :width="cell.width"
+                  :height="cell.height"
+                  :fill="cell.isBlack ? 'var(--color-ink-900)' : 'var(--color-plate-50)'"
+                  :stroke="cell.repaired ? 'var(--color-reticle-500)' : 'var(--color-plate-300)'"
+                  :stroke-width="cell.repaired ? 2.5 : 1"
+                  vector-effect="non-scaling-stroke"
+                />
+                <rect
+                  v-for="(block, k) in reading.region.rectangles"
+                  :key="`${reading.region.pass}-${k}`"
+                  :x="block.left"
+                  :y="block.top"
+                  :width="block.width"
+                  :height="block.height"
+                  :class="k === reading.region.index ? 'block-active' : ''"
+                  :fill="k === reading.region.index ? 'var(--color-lamp-400)' : k < reading.region.index ? 'var(--color-steel-300)' : 'none'"
+                  :fill-opacity="k === reading.region.index ? 0.16 : 0.08"
+                  :stroke="k === reading.region.index ? 'var(--color-lamp-400)' : 'var(--color-steel-300)'"
+                  :stroke-opacity="k === reading.region.index ? 1 : 0.5"
+                  stroke-width="1.5"
+                  vector-effect="non-scaling-stroke"
+                />
+              </svg>
+            </div>
+            <div
+              v-else
+              key="photo"
+              class="relative"
+            >
+              <img
+                :src="preview"
+                alt="Your photo"
+                class="block max-h-[44vh] w-full object-contain"
+              >
+              <svg
+                v-if="found && outline"
+                class="pointer-events-none absolute inset-0 size-full"
+                :viewBox="`0 0 ${found.image.width} ${found.image.height}`"
+                preserveAspectRatio="xMidYMid meet"
+                aria-hidden="true"
+              >
+                <path
+                  class="shade"
+                  :d="outline.shade"
+                  fill="var(--color-room-950)"
+                  fill-opacity="0.55"
+                />
+                <path
+                  class="lattice"
+                  :d="outline.lattice"
+                  fill="none"
+                  stroke="var(--color-lamp-300)"
+                  stroke-opacity="0.55"
+                  stroke-width="1"
+                  vector-effect="non-scaling-stroke"
+                />
+                <path
+                  class="frame"
+                  :d="outline.frame"
+                  pathLength="1"
+                  fill="none"
+                  stroke="var(--color-lamp-400)"
+                  stroke-width="2"
+                  vector-effect="non-scaling-stroke"
+                />
+              </svg>
+              <span
+                v-else
+                aria-hidden="true"
+                class="sweep pointer-events-none absolute inset-x-0 top-0 h-px bg-lamp-300 shadow-[0_0_14px_3px_var(--color-lamp-400)]"
+              />
+            </div>
+          </Transition>
+        </div>
+      </div>
+    </PlatePanel>
+
     <div
       v-if="isProcessing"
-      role="status"
-      class="w-full rounded-lg bg-orange-100 p-4"
+      class="mt-3 flex items-baseline gap-2.5 text-[10px] uppercase tracking-[0.16em]"
     >
-      <div class="flex items-center gap-3">
-        <!-- Icon from SVG Spinners by Utkarsh Verma - https://github.com/n3r4zzurr0/svg-spinners/blob/main/LICENSE -->
-        <svg
-          xmlns="http://www.w3.org/2000/svg"
-          viewBox="0 0 24 24"
-          width="24"
-          height="24"
-          class="blocks shrink-0 text-orange-600"
-          aria-hidden="true"
-        >
-          <rect
-            width="10"
-            height="10"
-            x="1"
-            y="1"
-            fill="currentColor"
-            rx="1"
-          />
-          <rect
-            width="10"
-            height="10"
-            x="1"
-            y="13"
-            fill="currentColor"
-            rx="1"
-          />
-        </svg>
-        <p class="text-sm text-orange-800">
-          {{ progressMessage }}
-        </p>
-      </div>
+      <span
+        class="size-1.5 shrink-0 translate-y-[-1px] self-center rounded-full bg-lamp-400"
+        aria-hidden="true"
+      />
+      <span
+        class="shrink-0 text-steel-200"
+        aria-live="polite"
+      >{{ status }}</span>
+      <span
+        v-if="detail"
+        class="truncate text-steel-400"
+      >{{ detail }}</span>
     </div>
   </div>
 </template>
 
 <style scoped>
-.blocks rect {
-  animation: blocks-a 1.6s ease-in-out infinite;
+.frame {
+  stroke-dasharray: 1;
+  animation: draw 520ms var(--ease-plate) both;
 }
 
-.blocks rect + rect {
-  animation-name: blocks-b;
+.lattice,
+.shade {
+  animation: appear 360ms var(--ease-plate) 240ms both;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .blocks rect {
-    animation-duration: 6.4s;
+.fill-in {
+  animation: appear 220ms var(--ease-plate) both;
+}
+
+.block-active {
+  animation: pulse 1.4s ease-in-out infinite;
+}
+
+.plate-swap-enter-active,
+.plate-swap-leave-active {
+  transition: opacity 180ms var(--ease-plate);
+}
+
+.plate-swap-enter-from,
+.plate-swap-leave-to {
+  opacity: 0;
+}
+
+@keyframes draw {
+  from {
+    stroke-dashoffset: 1;
+  }
+  to {
+    stroke-dashoffset: 0;
   }
 }
 
-@keyframes blocks-a {
-  0%, 87.5%, 100% { transform: translate(0, 0); }
-  12.5%, 25% { transform: translate(12px, 0); }
-  37.5%, 50% { transform: translate(12px, 12px); }
-  62.5%, 75% { transform: translate(0, 12px); }
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
 }
 
-@keyframes blocks-b {
-  0%, 12.5%, 100% { transform: translate(0, 0); }
-  25%, 37.5% { transform: translate(0, -12px); }
-  50%, 62.5% { transform: translate(12px, -12px); }
-  75%, 87.5% { transform: translate(12px, 0); }
+@keyframes pulse {
+  50% {
+    fill-opacity: 0.05;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .frame,
+  .lattice,
+  .shade,
+  .fill-in,
+  .block-active {
+    animation: none;
+  }
+
+  .plate-swap-enter-active,
+  .plate-swap-leave-active {
+    transition: none;
+  }
 }
 </style>

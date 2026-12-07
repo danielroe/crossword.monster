@@ -12,6 +12,8 @@
     "build": "nuxt generate",
     "dev": "nuxt dev",
     "lint": "eslint .",
+    "icons": "node scripts/icons.mjs",
+    "og": "node scripts/og.mjs",
     "preview": "nuxt preview",
     "postinstall": "nuxt prepare && simple-git-hooks",
     "test:types": "vue-tsc --noEmit",
@@ -32,12 +34,14 @@
     "nuxt": "npm:nuxt-nightly@5x",
     "tesseract.js": "^7.0.0",
     "vue": "^3.5.47",
-    "vue-sonner": "^2.0.9"
+    "vue-sonner": "^2.0.9",
+    "wordlist-english": "^1.2.1"
   },
   "devDependencies": {
     "@nuxt/devtools": "4.3.0",
     "@nuxt/test-utils": "4.4.0",
     "@playwright/test": "1.65.2",
+    "@takumi-rs/core": "2.22.1",
     "@vue/test-utils": "2.6.0",
     "eslint": "10.16.0",
     "happy-dom": "21.0.4",
@@ -46,6 +50,7 @@
     "simple-git-hooks": "2.14.0",
     "tailwindcss": "4.3.5",
     "typescript": "6.0.3",
+    "unifont": "1.0.3",
     "vitest": "5.1.2",
     "vue-tsc": "3.4.1"
   },

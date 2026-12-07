@@ -21,6 +21,8 @@ export type Partition = 'page' | 'columns' | 'bands'
 export interface ClueSheet {
   image: GrayImage
   partitions: Partial<Record<Partition, Rect[]>>
+  /** Where the grid sits on the warped page, when there is one. */
+  grid?: Rect
 }
 
 const MAX_SIZE = 4000
@@ -36,8 +38,8 @@ export function prepareClueSheet(gray: GrayImage, grid: DetectedGrid | null): Cl
     const image = upscale(gray)
     return { image, partitions: { page: [{ left: 0, top: 0, width: image.width, height: image.height }] } }
   }
-  const { image, gridRect } = rectify(gray, grid)
-  return { image, partitions: partitionsAround(image.width, image.height, gridRect) }
+  const { image, gridRect, grid: placed } = rectify(gray, grid)
+  return { image, partitions: partitionsAround(image.width, image.height, gridRect), grid: placed }
 }
 
 function upscale(gray: GrayImage): GrayImage {
@@ -85,7 +87,7 @@ function rectify(gray: GrayImage, grid: DetectedGrid) {
   for (let y = Math.max(0, Math.round(gridRect.y0)); y < Math.min(H, Math.round(gridRect.y1)); y++) {
     image.data.fill(255, y * W + Math.max(0, Math.round(gridRect.x0)), y * W + Math.min(W, Math.round(gridRect.x1)))
   }
-  return { image, gridRect }
+  return { image, gridRect, grid: { left: -x0 * s, top: -y0 * s, width: w * s, height: h * s } }
 }
 
 function partitionsAround(W: number, H: number, g: { x0: number, y0: number, x1: number, y1: number }): ClueSheet['partitions'] {

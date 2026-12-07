@@ -1,11 +1,22 @@
-import type { OcrLine, ResolvedClue } from './clues'
-import { gridSlots, readClues } from './clues'
+import type { ReadRegion, ResolvedClue } from './clues'
+import { gridSlots, readClues, toOcrLines, usableClues } from './clues'
 import type { DetectedGrid } from './grid'
-import type { Envelope, VisionRequest, VisionResponse } from './worker'
+import type { Rect } from './page'
+import { loadDictionary } from './spelling'
+import type { Envelope, Size, VisionRequest, VisionResponse } from './worker'
+
+export { isEnumerated } from './clues'
+
+export type ScanProgress
+  = | { stage: 'detecting' }
+    | { stage: 'detected', grid: DetectedGrid, image: Size }
+    | { stage: 'reading', page: Blob, size: Size, grid?: Rect, region: ReadRegion }
 
 export interface CrosswordScan {
   grid: DetectedGrid
   clues: ResolvedClue[]
+  /** Size of the image as the worker decoded it, which is the space `grid.corners` is measured in. */
+  image: { width: number, height: number }
 }
 
 function connect(worker: Worker) {
@@ -60,17 +71,19 @@ function asError(thrown: unknown) {
  * `null` when the image has no recognisable grid. Aborting `signal` rejects
  * with its reason and stops both workers.
  */
-export async function scanCrossword(image: Blob, onProgress: (message: string) => void = () => {}, signal?: AbortSignal): Promise<CrosswordScan | null> {
+export async function scanCrossword(image: Blob, onProgress: (progress: ScanProgress) => void = () => {}, signal?: AbortSignal): Promise<CrosswordScan | null> {
   signal?.throwIfAborted()
   const vision = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   const ocrReady = createOcr()
   ocrReady.catch(() => {})
+  const dictionaryReady = loadDictionary()
+  dictionaryReady.catch(() => {})
   const aborted = Promise.withResolvers<never>()
   aborted.promise.catch(() => {})
   const abort = () => aborted.reject(signal?.reason)
   signal?.addEventListener('abort', abort, { once: true })
   try {
-    return await Promise.race([scan(vision, ocrReady, image, onProgress), aborted.promise])
+    return await Promise.race([scan(vision, ocrReady, dictionaryReady, image, onProgress), aborted.promise])
   }
   catch (error) {
     throw signal?.aborted ? error : asError(error)
@@ -82,26 +95,33 @@ export async function scanCrossword(image: Blob, onProgress: (message: string) =
   }
 }
 
-async function scan(vision: Worker, ocrReady: ReturnType<typeof createOcr>, image: Blob, onProgress: (message: string) => void): Promise<CrosswordScan | null> {
+async function scan(vision: Worker, ocrReady: ReturnType<typeof createOcr>, dictionaryReady: Promise<Set<string>>, image: Blob, onProgress: (progress: ScanProgress) => void): Promise<CrosswordScan | null> {
   const call = connect(vision)
-  onProgress('Detecting crossword grid…')
+  onProgress({ stage: 'detecting' })
   const analysed = await call({ type: 'analyse', image }, 'analysed')
   if (!analysed.grid) return null
 
-  onProgress('Reading clues…')
+  onProgress({ stage: 'detected', grid: analysed.grid, image: analysed.imageSize })
+  const pages = new Map<string, Blob>()
+  const blobs = new Map<Uint8Array, Blob>()
   const ocr = await ocrReady
+  const dictionary = await dictionaryReady.catch(() => undefined)
+  const slots = gridSlots(analysed.grid.cells)
   const { clues } = await readClues({
-    slots: gridSlots(analysed.grid.cells),
+    slots,
     partitions: analysed.partitions,
-    page: async variant => variant === 'plain' ? analysed.page : (await call({ type: 'flatten' }, 'flattened')).page,
-    recognise: async (page, rectangle) => {
-      const { data } = await ocr.recognize(new Blob([page as Uint8Array<ArrayBuffer>]), { rectangle }, { blocks: true, text: true })
-      return (data.blocks ?? [])
-        .flatMap(b => b.paragraphs.flatMap(p => p.lines))
-        .map((l): OcrLine => ({ text: l.text.replace(/\s+/g, ' ').trim(), bbox: l.bbox }))
-        .filter(l => l.text)
+    page: async (variant) => {
+      const page = variant === 'plain' ? analysed.page : (await call({ type: 'flatten' }, 'flattened')).page
+      const blob = new Blob([page], { type: 'image/bmp' })
+      pages.set(variant, blob)
+      blobs.set(page, blob)
+      return page
     },
-    onPass: (pass, total) => onProgress(`Reading clues (pass ${pass} of ${total})…`),
+    recognise: async (page, rectangle) => {
+      const { data } = await ocr.recognize(blobs.get(page)!, { rectangle }, { blocks: true, text: true })
+      return toOcrLines(data.blocks, dictionary)
+    },
+    onRegion: region => onProgress({ stage: 'reading', page: pages.get(region.variant)!, size: analysed.pageSize, grid: analysed.pageGrid, region }),
   })
-  return { grid: analysed.grid, clues }
+  return { grid: analysed.grid, clues: usableClues(clues, slots), image: analysed.imageSize }
 }

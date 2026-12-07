@@ -1,14 +1,22 @@
 <script setup lang="ts">
-import { TrashIcon } from '@heroicons/vue/24/outline'
+import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, ShareIcon, TrashIcon } from '@heroicons/vue/24/outline'
 import { useFocus } from '@vueuse/core'
 import { toast } from 'vue-sonner'
-import type { Cell, Clue, Grid } from '#shared/types/grid'
+import type { Cell, Clue, Grid, ScanSource } from '#shared/types/grid'
+import { cellPatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
 
 type Direction = 'across' | 'down'
 
 const props = defineProps<{
   grid: Grid
   clues: Clue[]
+  photoUrl?: string | null
+  source?: ScanSource | null
+}>()
+
+const emit = defineEmits<{
+  share: []
+  edit: []
 }>()
 
 const input = useTemplateRef('input')
@@ -20,6 +28,7 @@ const clearTitleId = useId()
 
 const selectedCell = shallowRef<Cell | null>(null)
 const direction = ref<Direction>('across')
+const lensOn = ref(false)
 
 const rows = computed(() => props.grid.length)
 const cols = computed(() => props.grid[0]?.length ?? 0)
@@ -35,6 +44,26 @@ const currentWordCells = computed(() => new Set(currentWord.value))
 const currentWordNumber = computed(() => currentWord.value[0]?.number)
 const currentClue = computed(() => props.clues.find(clue => clue.number === currentWordNumber.value && clue.direction === direction.value))
 const directionLabel = computed(() => direction.value === 'across' ? 'Across' : 'Down')
+const cluePosition = computed(() => {
+  const list = props.clues.filter(clue => clue.direction === direction.value)
+  return { index: list.findIndex(clue => clue.number === currentWordNumber.value) + 1, total: list.length }
+})
+
+const suspectCells = computed(() => cells.value.filter(cell => cell.uncertain).length)
+const suspectClues = computed(() => props.clues.filter(clue => clue.uncertain).length)
+const suspectSummary = computed(() => {
+  const parts = []
+  if (suspectCells.value) parts.push(`${suspectCells.value} ${suspectCells.value === 1 ? 'cell' : 'cells'}`)
+  if (suspectClues.value) parts.push(`${suspectClues.value} ${suspectClues.value === 1 ? 'clue' : 'clues'}`)
+  return parts.length ? `${parts.join(' and ')} may be misread` : ''
+})
+
+const cluesAfterCurrent = computed(() => {
+  const list = props.clues.filter(clue => clue.direction === direction.value)
+  const index = list.findIndex(clue => clue.number === currentWordNumber.value)
+  if (index === -1) return list.slice(0, 3)
+  return [...list.slice(index + 1), ...list.slice(0, index)].slice(0, 3)
+})
 
 const inputLabel = computed(() => {
   const cell = selectedCell.value
@@ -42,6 +71,13 @@ const inputLabel = computed(() => {
   const word = currentWordNumber.value ? `${currentWordNumber.value} ${directionLabel.value}, ` : ''
   return `${word}letter ${currentWord.value.indexOf(cell) + 1} of ${currentWord.value.length}, ${cell.value || 'blank'}`
 })
+
+function cellTone(cell: Cell) {
+  if (cell.isBlack) return 'bg-ink-900'
+  if (selectedCell.value === cell) return 'bg-lamp-300'
+  if (currentWordCells.value.has(cell)) return 'bg-lamp-100'
+  return 'bg-plate-50'
+}
 
 function area(first: Cell, last: Cell) {
   return {
@@ -58,10 +94,93 @@ const wordOutline = computed(() => {
   return first && last ? area(first, last) : undefined
 })
 
+const cursorStyle = computed(() => {
+  const cell = selectedCell.value
+  if (!cell) return undefined
+  return {
+    width: `${100 / cols.value}%`,
+    height: `${100 / rows.value}%`,
+    transform: `translate(${cell.col * 100}%, ${cell.row * 100}%)`,
+  }
+})
+
 const inputArea = computed(() => {
   const cell = selectedCell.value ?? whiteCells.value[0]
   return cell ? area(cell, cell) : undefined
 })
+
+const photo = shallowRef<HTMLImageElement | null>(null)
+const lensCanvas = useTemplateRef('lensCanvas')
+const lensAvailable = computed(() => !!props.source && !!photo.value)
+
+const loupeStyle = computed(() => {
+  const cell = selectedCell.value
+  if (!cell) return undefined
+  return {
+    left: `${((cell.col + 0.5) / cols.value) * 100}%`,
+    top: `${((cell.row + 0.5) / rows.value) * 100}%`,
+  }
+})
+
+function drawLens() {
+  const canvas = lensCanvas.value
+  const image = photo.value
+  const source = props.source
+  const cell = selectedCell.value
+  if (!canvas || !image || !source || !cell) return
+
+  const size = canvas.clientWidth
+  if (!size) return
+  const transform = cellPatchTransform({
+    source,
+    row: cell.row,
+    col: cell.col,
+    size,
+    imageWidth: image.naturalWidth,
+    imageHeight: image.naturalHeight,
+  })
+  if (!transform) return
+  const matrix = patchCanvasMatrix(transform)
+  if (!matrix) return
+
+  const ratio = Math.min(window.devicePixelRatio || 1, 3)
+  canvas.width = Math.round(size * ratio)
+  canvas.height = Math.round(size * ratio)
+
+  const context = canvas.getContext('2d')
+  if (!context) return
+
+  context.setTransform(1, 0, 0, 1, 0, 0)
+  context.clearRect(0, 0, canvas.width, canvas.height)
+  context.setTransform(...matrix.map(value => value * ratio) as [number, number, number, number, number, number])
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(image, 0, 0)
+}
+
+watch(() => props.photoUrl, (url) => {
+  if (!url) {
+    photo.value = null
+    lensOn.value = false
+    return
+  }
+  const image = new Image()
+  image.addEventListener('load', () => {
+    photo.value = image
+  })
+  image.src = url
+}, { immediate: true })
+
+watch([lensOn, selectedCell, direction, photo], async () => {
+  if (!lensOn.value) return
+  await nextTick()
+  drawLens()
+})
+
+function toggleLens() {
+  if (!lensAvailable.value) return
+  if (!lensOn.value && !selectedCell.value) select(whiteCells.value[0])
+  lensOn.value = !lensOn.value
+}
 
 onMounted(() => {
   if (!hasSavedProgress(props.grid, props.clues)) return
@@ -70,7 +189,7 @@ onMounted(() => {
   loadGridProgress(props.grid, props.clues).forEach((row, rowIndex) => {
     row.forEach((saved, colIndex) => {
       const cell = props.grid[rowIndex]?.[colIndex]
-      if (saved.value && cell) {
+      if (saved.value && cell && cell.value !== saved.value) {
         cell.value = saved.value
         restored = true
       }
@@ -78,7 +197,7 @@ onMounted(() => {
   })
 
   if (restored) {
-    toast.success('Puzzle progress loaded from your previous session')
+    toast.success('Restored your answers from last time')
   }
 })
 
@@ -153,6 +272,17 @@ function moveToAdjacentWord(event: KeyboardEvent) {
 
   event.preventDefault()
   select(target)
+}
+
+function goToWord(delta: 1 | -1) {
+  const start = currentWord.value[0]
+  if (!start) return
+  const target = delta === 1
+    ? findNextWordInSameOrientation(props.grid, start, direction.value)
+    : findPreviousWordInSameOrientation(props.grid, start, direction.value)
+  if (!target) return
+  select(target)
+  input.value?.focus()
 }
 
 function enterLetter(letter: string) {
@@ -247,166 +377,319 @@ function handleClearDialogClose() {
     cell.value = undefined
   }
   clearGridProgress(props.grid, props.clues)
-  toast.success('Puzzle progress cleared')
+  toast.success('Answers cleared')
 }
 </script>
 
 <template>
-  <div class="mx-auto max-w-md">
-    <div
-      :id="clueId"
-      class="mb-4 min-h-28 rounded border-l-4 border-orange-600 bg-orange-50 p-4 shadow-sm"
-      aria-live="polite"
-      aria-atomic="true"
-    >
-      <template v-if="currentWordNumber">
-        <p class="text-sm font-medium text-orange-800">
-          {{ currentWordNumber }} {{ directionLabel }}
-        </p>
-        <p class="text-lg font-medium text-gray-900">
-          {{ currentClue?.text ?? 'No clue was found for this answer' }}
-        </p>
-      </template>
+  <div class="solve-layout">
+    <div class="solve-plate">
+      <PlatePanel class="plate-in">
+        <div class="p-2.5 sm:p-3">
+          <div class="relative">
+            <div
+              class="board grid touch-manipulation select-none gap-px bg-plate-300 p-px"
+              :style="{
+                'gridTemplateRows': `repeat(${rows}, 1fr)`,
+                'gridTemplateColumns': `repeat(${cols}, 1fr)`,
+                'aspectRatio': `${cols} / ${rows}`,
+                '--cols': cols,
+              }"
+              aria-hidden="true"
+              @mousedown.prevent
+            >
+              <div
+                v-for="cell in cells"
+                :key="`${cell.row}-${cell.col}`"
+                class="relative transition-colors duration-150 motion-reduce:transition-none"
+                :style="{ gridRow: cell.row + 1, gridColumn: cell.col + 1 }"
+                :class="cellTone(cell)"
+                @click="handleCellClick(cell)"
+              >
+                <span
+                  v-if="cell.number"
+                  class="cell-number tabular absolute left-0.5 top-0 font-semibold leading-none text-ink-700"
+                >{{ cell.number }}</span>
+                <span class="cell-letter absolute inset-0 flex items-end justify-center font-medium leading-none text-ink-900">{{ cell.value }}</span>
+                <span
+                  v-if="cell.uncertain"
+                  class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-reticle-500"
+                  aria-hidden="true"
+                />
+              </div>
+
+              <div
+                v-if="focused && wordOutline"
+                class="pointer-events-none absolute z-10 ring-1 ring-lamp-500"
+                :style="wordOutline"
+              />
+              <div
+                v-if="focused && cursorStyle"
+                class="cursor pointer-events-none absolute left-0 top-0 z-20"
+                :style="cursorStyle"
+                aria-hidden="true"
+              >
+                <span
+                  :key="`${selectedCell?.row}-${selectedCell?.col}`"
+                  class="cursor-frame absolute inset-0"
+                />
+              </div>
+            </div>
+
+            <input
+              ref="input"
+              type="text"
+              class="pointer-events-none absolute m-0 border-0 bg-transparent p-0 text-base text-transparent caret-transparent outline-hidden"
+              :style="inputArea"
+              :aria-label="inputLabel"
+              :aria-describedby="clueId"
+              autocomplete="off"
+              autocorrect="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              enterkeyhint="next"
+              @focus="handleFocus"
+              @keydown="handleKeydown"
+              @input="handleInput"
+            >
+
+            <div
+              v-if="lensOn && loupeStyle"
+              class="loupe pointer-events-none absolute z-30"
+              :style="loupeStyle"
+              aria-hidden="true"
+            >
+              <canvas
+                ref="lensCanvas"
+                class="size-full"
+              />
+            </div>
+          </div>
+        </div>
+      </PlatePanel>
+
+      <div class="mt-1 flex items-center justify-between gap-3">
+        <button
+          v-if="source && photoUrl"
+          type="button"
+          role="switch"
+          class="pressable -ml-2 flex items-center gap-2 rounded-sm px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-room-800 disabled:opacity-45"
+          :class="lensOn ? 'text-lamp-300' : 'text-steel-200'"
+          :aria-checked="lensOn"
+          :disabled="!lensAvailable"
+          @click="toggleLens"
+        >
+          <span
+            class="relative h-4 w-[30px] rounded-full ring-1 ring-inset"
+            :class="lensOn ? 'bg-lamp-400 ring-lamp-400' : 'bg-room-700 ring-steel-600'"
+            aria-hidden="true"
+          >
+            <span
+              class="absolute left-0.5 top-0.5 size-3 rounded-full motion-safe:transition-transform motion-safe:duration-150"
+              :class="lensOn ? 'translate-x-3.5 bg-ink-900' : 'bg-steel-300'"
+            />
+          </span>
+          <MagnifyingGlassIcon
+            class="size-4"
+            aria-hidden="true"
+          />
+          Lens
+        </button>
+        <button
+          type="button"
+          class="pressable -mr-2 ml-auto shrink-0 rounded-sm px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
+          @click="emit('edit')"
+        >
+          Fix grid
+        </button>
+      </div>
       <p
-        v-else
-        class="italic text-gray-600"
+        v-if="suspectSummary"
+        class="tabular mt-1 flex items-center gap-1.5 text-[9px] uppercase tracking-[0.16em] text-steel-300"
       >
-        Select a cell to see its clue
+        <span
+          class="size-1.5 rounded-full bg-reticle-500"
+          aria-hidden="true"
+        />
+        {{ suspectSummary }}
       </p>
     </div>
 
-    <div
-      class="relative touch-manipulation select-none border-2 border-gray-400 shadow-md"
-      @mousedown.prevent
+    <section
+      :id="clueId"
+      class="solve-clue border border-room-700 bg-room-850 px-3.5 pb-3 pt-2"
+      aria-live="polite"
+      aria-atomic="true"
     >
-      <div
-        class="board grid"
-        :style="{
-          'gridTemplateRows': `repeat(${rows}, 1fr)`,
-          'gridTemplateColumns': `repeat(${cols}, 1fr)`,
-          'aspectRatio': `${cols} / ${rows}`,
-          '--cols': cols,
-        }"
-        aria-hidden="true"
-      >
-        <div
-          v-for="cell in cells"
-          :key="`${cell.row}-${cell.col}`"
-          class="relative"
-          :style="{ gridRow: cell.row + 1, gridColumn: cell.col + 1 }"
-          :class="cell.isBlack
-            ? 'bg-gray-900'
-            : [
-              'border border-gray-300',
-              selectedCell === cell ? 'bg-orange-200' : currentWordCells.has(cell) ? 'bg-orange-100' : 'bg-white',
-              { 'z-20 scale-115': focused && selectedCell === cell },
-            ]"
-          @click="handleCellClick(cell)"
+      <div class="flex items-center gap-2 text-[9px] uppercase tracking-[0.16em]">
+        <span class="text-steel-300"><span
+          v-if="currentWordNumber"
+          class="tabular text-[12px] font-semibold text-lamp-400"
+        >{{ currentWordNumber }}</span> {{ directionLabel }}</span>
+        <span
+          v-if="currentClue?.uncertain"
+          class="flex items-center gap-1.5 tracking-[0.14em] text-steel-300"
         >
           <span
-            v-if="cell.number"
-            class="cell-number absolute left-0.5 top-0 font-semibold leading-none text-gray-700"
-          >{{ cell.number }}</span>
-          <span class="cell-letter absolute inset-0 flex items-end justify-center font-bold leading-none text-gray-900">{{ cell.value }}</span>
-          <span
-            v-if="focused && selectedCell === cell"
-            class="pointer-events-none absolute -inset-px border-3 border-orange-700"
+            class="size-1.5 rounded-full bg-reticle-500"
+            aria-hidden="true"
           />
-        </div>
-
-        <div
-          v-if="focused && wordOutline"
-          class="pointer-events-none absolute z-10 ring-3 ring-orange-600"
-          :style="wordOutline"
-        />
-      </div>
-
-      <input
-        ref="input"
-        type="text"
-        class="pointer-events-none absolute m-0 border-0 bg-transparent p-0 text-base text-transparent caret-transparent outline-hidden"
-        :style="inputArea"
-        :aria-label="inputLabel"
-        :aria-describedby="clueId"
-        autocomplete="off"
-        autocorrect="off"
-        autocapitalize="characters"
-        spellcheck="false"
-        enterkeyhint="next"
-        @focus="handleFocus"
-        @keydown="handleKeydown"
-        @input="handleInput"
-      >
-    </div>
-
-    <div class="mt-4 flex items-center justify-between gap-4">
-      <div class="flex items-center gap-3">
-        <label
-          :for="progressId"
-          class="text-sm font-medium text-gray-700"
+          may be misread
+        </span>
+        <span
+          v-if="cluePosition.index"
+          class="tabular ml-auto text-steel-400"
+        >{{ cluePosition.index }} of {{ cluePosition.total }}</span>
+        <span
+          class="flex items-center gap-1"
+          :class="{ 'ml-auto': !cluePosition.index }"
         >
-          {{ completion }}% complete
-        </label>
+          <button
+            type="button"
+            class="pressable flex size-8 items-center justify-center rounded-sm border border-room-700 text-steel-300 hover:bg-room-800 disabled:opacity-40"
+            aria-label="Previous clue"
+            :disabled="!currentWordNumber"
+            @click="goToWord(-1)"
+          >
+            <ChevronLeftIcon class="size-4" />
+          </button>
+          <button
+            type="button"
+            class="pressable flex size-8 items-center justify-center rounded-sm border border-room-700 text-steel-300 hover:bg-room-800 disabled:opacity-40"
+            aria-label="Next clue"
+            :disabled="!currentWordNumber"
+            @click="goToWord(1)"
+          >
+            <ChevronRightIcon class="size-4" />
+          </button>
+        </span>
+      </div>
+      <p
+        class="mt-1.5 min-h-[2.7em] font-serif text-[17px] leading-[1.35] text-pretty"
+        :class="clues.length && currentWordNumber ? 'text-plate-100' : 'text-steel-300'"
+      >
+        <template v-if="!clues.length">
+          {{ source ? 'Couldn\'t read the clues from the photo, so use the printed ones.' : 'This puzzle was shared without its clues.' }}
+        </template>
+        <template v-else-if="currentWordNumber">
+          {{ currentClue?.text ?? 'No clue found for this answer' }}
+        </template>
+        <template v-else>
+          Select a cell to see its clue.
+        </template>
+      </p>
+    </section>
+
+    <div class="solve-rest">
+      <section
+        v-if="cluesAfterCurrent.length"
+        class="solve-index border-t border-room-700 pt-3"
+      >
+        <h2 class="text-[9px] uppercase tracking-[0.16em] text-steel-400">
+          Next {{ direction }}
+        </h2>
+        <ol class="mt-1.5">
+          <li
+            v-for="clue in cluesAfterCurrent"
+            :key="`${clue.number}-${clue.direction}`"
+            class="flex items-baseline gap-2 border-b border-room-800 py-1.5 text-[12px] last:border-b-0"
+          >
+            <span class="tabular w-5 shrink-0 text-right text-[10px] font-semibold text-steel-400">{{ clue.number }}</span>
+            <span class="truncate text-steel-300">{{ clue.text }}</span>
+            <span
+              v-if="clue.uncertain"
+              class="ml-auto size-1.5 shrink-0 rounded-full bg-reticle-500"
+              aria-label="may be misread"
+            />
+          </li>
+        </ol>
+      </section>
+
+      <div class="solve-rack">
+        <div class="flex items-center gap-2.5 text-[9px] uppercase tracking-[0.16em] text-steel-400">
+          <label
+            :for="progressId"
+            class="tabular"
+          >{{ filledCount }} / {{ whiteCells.length }}</label>
+          <span class="relative h-0.5 flex-1 bg-room-700">
+            <span
+              class="absolute inset-y-0 left-0 bg-lamp-400"
+              :style="{ width: `${completion}%` }"
+            />
+          </span>
+          <span class="tabular">{{ completion }}%</span>
+        </div>
         <progress
           :id="progressId"
+          class="sr-only"
           :value="filledCount"
           :max="whiteCells.length || 1"
-          class="h-2 w-24 appearance-none overflow-hidden rounded-full bg-gray-200 sm:w-32 [&::-moz-progress-bar]:bg-orange-600 [&::-webkit-progress-bar]:bg-gray-200 [&::-webkit-progress-value]:bg-orange-600"
         />
-      </div>
-      <button
-        type="button"
-        class="pressable flex items-center gap-1.5 rounded-md bg-orange-700 px-3 py-1.5 text-sm text-white hover:bg-orange-800"
-        @click="openClearDialog"
-      >
-        <TrashIcon class="size-4" />
-        Clear
-      </button>
-    </div>
 
-    <details class="mt-6 text-sm text-gray-700">
-      <summary class="font-medium text-gray-900">
-        How to solve
-      </summary>
-      <ul class="mt-2 list-disc space-y-1 pl-5">
-        <li>Tap or click a cell to select it. Select it again to switch between across and down.</li>
-        <li>Type letters to fill in the answer.</li>
-        <li>Use the arrow keys to move between cells, and Space to switch direction.</li>
-        <li>Press Tab or Enter to jump to the next clue, and Shift+Tab to go back. From the last clue, Tab moves on to the rest of the page.</li>
-        <li>Press Backspace to erase a letter, or Delete to clear the selected cell.</li>
-      </ul>
-    </details>
+        <div class="mt-3 flex gap-2">
+          <button
+            type="button"
+            class="pressable flex h-10 flex-1 items-center justify-center gap-1.5 rounded-sm border border-room-700 bg-room-800 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-200 hover:bg-room-700"
+            @click="emit('share')"
+          >
+            <ShareIcon class="size-4" />
+            Share
+          </button>
+          <button
+            type="button"
+            class="pressable flex h-10 items-center justify-center gap-1.5 rounded-sm px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-400 hover:bg-room-800 hover:text-steel-200"
+            @click="openClearDialog"
+          >
+            <TrashIcon class="size-4" />
+            <span class="hidden sm:inline">Clear</span>
+            <span class="sr-only sm:hidden">Clear all answers</span>
+          </button>
+        </div>
+      </div>
+
+      <details class="solve-help border-t border-room-700 pt-3 text-[11px] leading-relaxed text-steel-400">
+        <summary class="text-[9px] uppercase tracking-[0.16em] text-steel-300">
+          How to solve
+        </summary>
+        <ul class="mt-2 list-disc space-y-1 pl-4">
+          <li>Tap a cell to select it. Tap it again to switch between across and down.</li>
+          <li>Type to fill in answers. Arrow keys move, and Space switches direction.</li>
+          <li>Tab or Enter goes to the next clue, and Shift+Tab to the previous one. Backspace erases, and Delete clears a cell.</li>
+          <li>A red outline on a cell, or a red dot by a clue, means the scan may have misread it. Turn on the lens to compare with your photo.</li>
+        </ul>
+      </details>
+    </div>
 
     <dialog
       ref="clearDialog"
       closedby="any"
       :aria-labelledby="clearTitleId"
-      class="m-auto max-w-sm rounded-lg bg-white p-6 shadow-xl"
+      class="m-auto w-[calc(100%-2rem)] max-w-sm border border-room-700 bg-room-850 p-5 text-steel-200"
       @close="handleClearDialogClose"
     >
       <h2
         :id="clearTitleId"
-        class="text-lg font-semibold text-gray-900"
+        class="font-serif text-[18px] leading-snug text-plate-100"
       >
         Clear all answers?
       </h2>
-      <p class="mt-2 text-sm text-gray-700">
-        This removes every letter you have entered in this puzzle and cannot be undone.
+      <p class="mt-2 text-[12px] leading-relaxed text-steel-300">
+        This removes every letter you've entered in this puzzle. You can't undo it.
       </p>
       <form
         method="dialog"
-        class="mt-6 flex justify-end gap-2"
+        class="mt-5 flex justify-end gap-2"
       >
         <button
           value="cancel"
           autofocus
-          class="pressable rounded-md px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100"
+          class="pressable h-9 rounded-sm px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-300 hover:bg-room-800"
         >
           Cancel
         </button>
         <button
           value="clear"
-          class="pressable rounded-md bg-red-700 px-3 py-1.5 text-sm font-medium text-white hover:bg-red-800"
+          class="pressable h-9 rounded-sm bg-reticle-600 px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-plate-100 hover:bg-reticle-500"
         >
           Clear answers
         </button>
@@ -416,16 +699,110 @@ function handleClearDialogClose() {
 </template>
 
 <style scoped>
+.solve-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0.75rem;
+  grid-template-areas:
+    'plate'
+    'clue'
+    'rest';
+}
+
+@media (min-width: 64rem) {
+  .solve-layout {
+    max-width: 60rem;
+    margin-inline: auto;
+    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+    grid-template-rows: auto 1fr;
+    grid-template-areas:
+      'clue plate'
+      'rest plate';
+    column-gap: 2rem;
+  }
+}
+
+.solve-clue { grid-area: clue; }
+.solve-plate { grid-area: plate; }
+.solve-rest { grid-area: rest; }
+
+.solve-clue,
+.solve-plate,
+.solve-rest {
+  align-self: start;
+}
+
+.solve-rest {
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.cursor {
+  transition: transform 140ms var(--ease-plate);
+}
+
+.cursor-frame {
+  transform: scale(1.1);
+  outline: 2px solid var(--color-ink-900);
+  outline-offset: -1px;
+  box-shadow: 0 2px 8px rgb(11 19 24 / 0.35);
+  animation: cursor-pop 220ms var(--ease-plate);
+}
+
+@keyframes cursor-pop {
+  from {
+    transform: scale(1.28);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cursor {
+    transition: none;
+  }
+
+  .cursor-frame {
+    animation: none;
+  }
+}
+
 .board {
   container-type: inline-size;
 }
 
 .cell-letter {
-  font-size: calc(100cqi / var(--cols) * 0.65);
-  padding-bottom: calc(100cqi / var(--cols) * 0.06);
+  font-size: calc(100cqi / var(--cols) * 0.62);
+  padding-bottom: calc(100cqi / var(--cols) * 0.05);
 }
 
 .cell-number {
-  font-size: max(0.625rem, calc(100cqi / var(--cols) * 0.28));
+  font-size: max(0.5rem, calc(100cqi / var(--cols) * 0.26));
+}
+
+.loupe {
+  width: 8.5rem;
+  height: 8.5rem;
+  margin-left: -4.25rem;
+  margin-top: -4.25rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--color-plate-50);
+  box-shadow:
+    0 0 0 2px var(--color-lamp-400),
+    0 0 0 8px rgb(230 169 79 / 0.12),
+    0 14px 30px -14px rgb(4 8 10 / 0.9);
+}
+
+/* Frames the cell inside the lens, at the lens's 2.4-cell width. */
+.loupe::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: calc(100% / 2.4);
+  height: calc(100% / 2.4);
+  translate: -50% -50%;
+  border: 1px solid rgb(207 143 54 / 0.8);
+  border-radius: 1px;
 }
 </style>

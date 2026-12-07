@@ -29,7 +29,7 @@ useEventListener('paste', (event: ClipboardEvent) => {
 function selectImage(file: File | null | undefined) {
   if (!file) return
   if (!file.type.startsWith('image/')) {
-    toast.error('That file is not an image. Choose a photo or screenshot of a crossword.')
+    toast.error('That file isn\'t an image. Choose a photo or a screenshot of a crossword.')
     return
   }
   emit('uploaded', file)
@@ -37,34 +37,34 @@ function selectImage(file: File | null | undefined) {
 </script>
 
 <template>
-  <div
-    ref="dropZone"
-    class="relative mx-auto w-full max-w-2xl rounded-lg border-2 border-dashed p-6 text-center transition-colors sm:p-12"
-    :class="isOverDropZone ? 'border-orange-600 bg-orange-100' : 'border-gray-300 hover:border-gray-400'"
-  >
-    <PhotoIcon class="mx-auto size-12 text-orange-600" />
-
-    <p class="mt-4 text-sm font-semibold text-gray-700">
-      Upload a crossword image
-    </p>
-    <p
-      :id="hintId"
-      class="mt-1 text-sm text-gray-600"
+  <PlatePanel class="plate-in">
+    <div
+      ref="dropZone"
+      class="relative flex flex-col items-center gap-3 px-5 py-9 text-center transition-colors duration-200 sm:px-8 sm:py-11"
+      :class="isOverDropZone ? 'bg-lamp-100' : 'bg-transparent'"
     >
-      Drag and drop, take a photo, or paste an image
-    </p>
-
-    <button
-      type="button"
-      class="mt-4 inline-flex items-center rounded-md bg-orange-700 px-4 py-2 text-sm font-medium text-white shadow-sm hover:bg-orange-800 after:absolute after:inset-0 after:rounded-lg after:content-['']"
-      :aria-describedby="hintId"
-      @click="open()"
-    >
-      Select image
-    </button>
-
-    <p class="mt-2 text-xs text-gray-600">
-      PNG, JPG, WebP or any other image format
-    </p>
-  </div>
+      <CrosswordMonster
+        :size="58"
+        glint
+      />
+      <p class="mt-1 max-w-[40ch] text-[13px] leading-relaxed text-ink-700">
+        Your photo is read on this device and never uploaded.
+      </p>
+      <button
+        type="button"
+        class="pressable mt-1 inline-flex h-11 items-center justify-center gap-2 rounded-sm bg-ink-900 px-5 text-[13px] font-semibold text-plate-100 hover:bg-ink-800 after:absolute after:inset-0 after:content-['']"
+        :aria-describedby="hintId"
+        @click="open()"
+      >
+        <PhotoIcon class="size-4" />
+        Choose a photo
+      </button>
+      <p
+        :id="hintId"
+        class="text-[10px] uppercase tracking-[0.16em] text-ink-700"
+      >
+        or drop or paste an image here
+      </p>
+    </div>
+  </PlatePanel>
 </template>

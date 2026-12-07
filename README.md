@@ -55,6 +55,19 @@ Visit http://localhost:3000 in your browser.
 pnpm build
 ```
 
+The social card and the icons are rendered with [Takumi](https://takumi.kane.tw) from the mark in `app/assets/crossword-monster.svg` and the colour tokens in `app/assets/css/main.css`. Regenerate them after changing either:
+
+```bash
+pnpm og
+pnpm icons
+```
+
+Each PNG records a hash of its inputs, and the unit tests fail when one is out of date.
+
 ## License
 
 MIT
+
+Clue spelling checks use word lists from [SCOWL](http://wordlist.aspell.net/), Copyright 2000-2016 by Kevin Atkinson, via [`wordlist-english`](https://github.com/jacksonrayhamilton/wordlist-english):
+
+> Permission to use, copy, modify, distribute and sell these word lists, the associated scripts, the output created from the scripts, and its documentation for any purpose is hereby granted without fee, provided that the above copyright notice appears in all copies and that both that copyright notice and this permission notice appear in supporting documentation. Kevin Atkinson makes no representations about the suitability of this array for any purpose. It is provided "as is" without express or implied warranty.

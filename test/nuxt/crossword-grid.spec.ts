@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { toast } from 'vue-sonner'
-import type { Clue } from '#shared/types/grid'
+import type { Clue, ScanSource } from '#shared/types/grid'
 import CrosswordGrid from '~/components/CrosswordGrid.vue'
 
 const defaultPattern = [
@@ -21,9 +21,9 @@ const clues: Clue[] = [
   { number: 3, direction: 'across', text: 'Bottom row (3)' },
 ]
 
-async function mountGrid(pattern = defaultPattern, puzzleClues = clues) {
+async function mountGrid(pattern = defaultPattern, extra: Partial<{ clues: Clue[], source: ScanSource, photoUrl: string }> = {}) {
   const wrapper = await mountSuspended(CrosswordGrid, {
-    props: { grid: createGrid(pattern), clues: puzzleClues },
+    props: { grid: createGrid(pattern), clues, ...extra },
     attachTo: document.body,
   })
   const input = wrapper.get('input').element as HTMLInputElement
@@ -155,21 +155,21 @@ describe('CrosswordGrid', () => {
         { number: 3, direction: 'across', text: 'Floor covering (3)' },
       ]
 
-      const first = await mountGrid(defaultPattern, clues)
+      const first = await mountGrid()
       pressKey(first.input, 'c')
       pressKey(first.input, 'a')
       pressKey(first.input, 't')
       await nextTick()
       first.wrapper.unmount()
 
-      const different = await mountGrid(defaultPattern, otherClues)
+      const different = await mountGrid(defaultPattern, { clues: otherClues })
       expect(letters(different.wrapper).slice(0, 3)).toEqual(['', '', ''])
       expect(toastSpy).not.toHaveBeenCalled()
       different.wrapper.unmount()
 
-      const same = await mountGrid(defaultPattern, clues)
+      const same = await mountGrid()
       expect(letters(same.wrapper).slice(0, 3)).toEqual(['C', 'A', 'T'])
-      expect(toastSpy).toHaveBeenCalledWith('Puzzle progress loaded from your previous session')
+      expect(toastSpy).toHaveBeenCalledWith('Restored your answers from last time')
       same.wrapper.unmount()
     }
     finally {
@@ -183,7 +183,7 @@ describe('CrosswordGrid', () => {
       const { rows, cols, pattern } = compressGrid(createGrid(defaultPattern))
       localStorage.setItem(`grid_${rows}_${cols}_${pattern}`, JSON.stringify({ '0-0': 'X', '0-1': 'Y', '0-2': 'Z' }))
 
-      const { wrapper } = await mountGrid(defaultPattern, clues)
+      const { wrapper } = await mountGrid()
       expect(letters(wrapper).slice(0, 3)).toEqual(['', '', ''])
       expect(toastSpy).not.toHaveBeenCalled()
       wrapper.unmount()
@@ -191,5 +191,46 @@ describe('CrosswordGrid', () => {
     finally {
       toastSpy.mockRestore()
     }
+  })
+
+  it('steps through clues with the previous and next clue buttons', async () => {
+    const { wrapper, input } = await mountGrid()
+
+    await wrapper.get('button[aria-label="Next clue"]').trigger('click')
+    expect(input.getAttribute('aria-label')).toMatch(/^3 Across/)
+
+    await wrapper.get('button[aria-label="Next clue"]').trigger('click')
+    expect(input.getAttribute('aria-label')).toMatch(/^1 Across/)
+
+    await wrapper.get('button[aria-label="Previous clue"]').trigger('click')
+    expect(input.getAttribute('aria-label')).toMatch(/^3 Across/)
+    wrapper.unmount()
+  })
+
+  it('points to the printed clues when a scan read none', async () => {
+    const source: ScanSource = { corners: [[0, 0], [1, 0], [1, 1], [0, 1]], rows: 3, cols: 3 }
+    const { wrapper } = await mountGrid(defaultPattern, { clues: [], source })
+    expect(wrapper.get('[aria-live]').text()).toContain('use the printed ones')
+    expect(wrapper.text()).not.toContain('Next across')
+    wrapper.unmount()
+  })
+
+  it('says a shared puzzle came without clues', async () => {
+    const { wrapper } = await mountGrid(defaultPattern, { clues: [] })
+    expect(wrapper.get('[aria-live]').text()).toContain('shared without its clues')
+    wrapper.unmount()
+  })
+
+  it('offers the lens as a switch only when the scan photo is present', async () => {
+    const source: ScanSource = { corners: [[0, 0], [1, 0], [1, 1], [0, 1]], rows: 3, cols: 3 }
+    const shared = await mountGrid(defaultPattern, { source })
+    expect(shared.wrapper.find('[role="switch"]').exists()).toBe(false)
+    shared.wrapper.unmount()
+
+    const scanned = await mountGrid(defaultPattern, { source, photoUrl: 'blob:photo' })
+    const lens = scanned.wrapper.get('[role="switch"]')
+    expect(lens.text()).toBe('Lens')
+    expect(lens.attributes('aria-checked')).toBe('false')
+    scanned.wrapper.unmount()
   })
 })

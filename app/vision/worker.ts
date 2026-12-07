@@ -2,7 +2,7 @@ import { encodeBmp } from './bmp'
 import type { DetectedGrid } from './grid'
 import { detectGrid } from './grid'
 import { toGray } from './image'
-import type { ClueSheet } from './page'
+import type { ClueSheet, Rect } from './page'
 import { flattenBackground, prepareClueSheet } from './page'
 
 export type VisionRequest
@@ -10,11 +10,16 @@ export type VisionRequest
     | { type: 'flatten' }
 
 export type VisionResponse
-  = | { type: 'analysed', grid: DetectedGrid | null, page: Uint8Array<ArrayBuffer>, partitions: ClueSheet['partitions'] }
+  = | { type: 'analysed', grid: DetectedGrid | null, imageSize: Size, page: Uint8Array<ArrayBuffer>, pageSize: Size, pageGrid?: Rect, partitions: ClueSheet['partitions'] }
     | { type: 'flattened', page: Uint8Array<ArrayBuffer> }
     | { type: 'error', message: string }
 
 export type Envelope<T> = T & { id: number }
+
+export interface Size {
+  width: number
+  height: number
+}
 
 /** Longest side, in pixels, that images are decoded at. */
 const MAX_INPUT = 3200
@@ -43,11 +48,14 @@ async function decode(blob: Blob) {
 scope.onmessage = async ({ data: request }) => {
   try {
     if (request.type === 'analyse') {
-      const gray = toGray(await decode(request.image))
+      const decoded = await decode(request.image)
+      const gray = toGray(decoded)
       const grid = detectGrid(gray)
       sheet = prepareClueSheet(gray, grid)
       const page = encodeBmp(sheet.image)
-      scope.postMessage({ id: request.id, type: 'analysed', grid, page, partitions: sheet.partitions }, [page.buffer])
+      const imageSize = { width: decoded.width, height: decoded.height }
+      const pageSize = { width: sheet.image.width, height: sheet.image.height }
+      scope.postMessage({ id: request.id, type: 'analysed', grid, imageSize, page, pageSize, pageGrid: sheet.grid, partitions: sheet.partitions }, [page.buffer])
     }
     else {
       if (!sheet) throw new Error('No page to flatten')

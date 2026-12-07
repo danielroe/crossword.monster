@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { DocumentDuplicateIcon, ArrowPathIcon, ShareIcon } from '@heroicons/vue/24/outline'
-import { useClipboard } from '@vueuse/core'
+import { ArrowPathIcon, DocumentDuplicateIcon } from '@heroicons/vue/24/outline'
+import { useClipboard, useObjectUrl } from '@vueuse/core'
 import { toast, Toaster } from 'vue-sonner'
-import type { Crossword } from '#shared/types/grid'
+import type { Crossword, Grid } from '#shared/types/grid'
 
 const route = useRoute()
 
@@ -10,6 +10,9 @@ const uploadedImage = shallowRef<Blob | null>(null)
 const crossword = ref<Crossword | null>(null)
 const processingError = ref<string | null>(null)
 const shareLink = ref('')
+const editing = ref(false)
+
+const photoUrl = useObjectUrl(() => uploadedImage.value)
 
 const step = computed(() => crossword.value ? 'solve' : uploadedImage.value ? 'process' : 'upload')
 const crosswordKey = computed(() => crossword.value ? encodeCrosswordData(crossword.value.grid, crossword.value.clues) : '')
@@ -24,16 +27,16 @@ const { copy } = useClipboard({ legacy: true })
 useSeoMeta({
   title: () => ({
     upload: 'crossword.monster | Scan, Solve, Share',
-    process: 'Processing image | crossword.monster',
+    process: 'Scanning | crossword.monster',
     solve: 'Solve the puzzle | crossword.monster',
   })[step.value],
-  description: 'Scan, solve, and share crossword puzzles with friends',
+  description: 'Take a photo of a printed crossword and solve it on your phone. The photo is read on your device and never uploaded.',
   ogTitle: 'crossword.monster | Scan, Solve, Share',
-  ogDescription: 'Scan, solve, and share crossword puzzles with friends',
+  ogDescription: 'Take a photo of a printed crossword and solve it on your phone.',
   ogImage: 'https://crossword.monster/og.png',
   ogImageWidth: 1200,
-  ogImageHeight: 600,
-  ogImageAlt: 'crossword.monster: Scan, Solve, Share',
+  ogImageHeight: 630,
+  ogImageAlt: 'The crossword.monster logo, a crossword square with a face, in the corner of an empty grid.',
 })
 
 async function focusHeading() {
@@ -63,6 +66,21 @@ function clearState() {
   uploadedImage.value = null
   crossword.value = null
   processingError.value = null
+  editing.value = false
+}
+
+function saveGrid(grid: Grid) {
+  if (!crossword.value) return
+  const clues = recheckClues(grid, crossword.value.clues)
+  saveGridProgress(grid, clues)
+  crossword.value = { ...crossword.value, grid, clues }
+  updateUrlWithShareData(grid, clues)
+  stopEditing()
+}
+
+function stopEditing() {
+  editing.value = false
+  focusHeading()
 }
 
 function resetApp() {
@@ -77,6 +95,7 @@ function loadFromHash(hash: string) {
   if (!shared) return
   uploadedImage.value = null
   processingError.value = null
+  editing.value = false
   crossword.value = shared
 }
 
@@ -97,8 +116,8 @@ async function shareCrossword() {
   shareLink.value = window.location.href
 
   const data: ShareData = {
-    title: 'Crossword puzzle',
-    text: 'Check out this crossword I\'m solving on crossword.monster!',
+    title: 'Crossword',
+    text: 'Here\'s a crossword to solve.',
     url: shareLink.value,
   }
   if (navigator.canShare?.(data)) {
@@ -119,113 +138,87 @@ async function shareCrossword() {
 async function copyShareLink() {
   try {
     await copy(shareLink.value)
-    toast.success('Share link copied to clipboard')
+    toast.success('Link copied')
   }
   catch (error) {
     console.error('Error copying share link:', error)
-    toast.error('Could not copy the link. Select it and copy it manually.')
+    toast.error('Couldn\'t copy the link. Select it and copy it yourself.')
   }
 }
 </script>
 
 <template>
-  <div class="flex min-h-dvh flex-col bg-orange-50">
-    <header class="bg-orange-700 text-white shadow">
-      <div class="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2 px-4 py-4 sm:px-6 lg:px-8">
-        <NuxtLink
-          class="flex items-center gap-2 rounded-md focus-visible:outline-white"
-          to="/"
-          @click="resetApp"
-        >
-          <span class="flex size-8 items-center justify-center overflow-hidden rounded-full border-2 border-white bg-orange-300">
-            <!-- Icon from Noto Emoji by Google Inc - https://github.com/googlefonts/noto-emoji/blob/main/svg/LICENSE -->
-            <svg
-              xmlns="http://www.w3.org/2000/svg"
-              fill="currentColor"
-              class="mt-4 size-8 text-orange-900"
-              viewBox="0 0 128 128"
-              aria-hidden="true"
-            >
-              <path d="M30.47 104.24h13.39v13.39H30.47zm53.57 0h13.39v13.39H84.04z" /><path d="M30.48 10.51h13.39V23.9H30.48zm53.56 0h13.39V23.9H84.04z" /><path d="M97.46 64.08V37.3H84.04V23.9H70.65v13.4H57.26V23.9H43.87v13.4H30.48v26.78H17.09v13.39h13.39v13.4h13.39v13.38h13.39V90.87h13.39v13.38h13.39V90.87h13.42v-13.4h13.37V64.08zm-40.21 0H43.86V50.69h13.39zm26.78 0H70.64V50.69h13.39z" /><path d="M110.82 37.29h13.4v26.8h-13.4z" /><path d="M3.7 37.28h13.4v26.8H3.7z" />
-            </svg>
-          </span>
-          <span class="text-lg font-semibold md:text-xl">crossword.monster</span>
-        </NuxtLink>
+  <div class="flex min-h-dvh flex-col bg-room-900 font-sans text-steel-200">
+    <a
+      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-sm focus:bg-lamp-400 focus:px-3 focus:py-2 focus:text-[12px] focus:font-semibold focus:text-ink-900"
+      href="#main"
+    >
+      Skip to content
+    </a>
 
-        <div
-          v-if="crossword"
-          class="flex items-center gap-2"
-        >
-          <button
-            type="button"
-            class="pressable flex items-center gap-1.5 rounded-md bg-orange-800 px-3 py-1.5 text-sm text-white hover:bg-orange-900 focus-visible:outline-white"
-            @click="shareCrossword"
-          >
-            <ShareIcon class="size-4" />
-            <span class="sr-only sm:not-sr-only">Share</span>
-          </button>
-          <button
-            type="button"
-            class="pressable flex items-center gap-1.5 rounded-md bg-orange-800 px-3 py-1.5 text-sm text-white hover:bg-orange-900 focus-visible:outline-white"
-            @click="resetApp"
-          >
-            <ArrowPathIcon class="size-4" />
-            <span class="sr-only sm:not-sr-only">New puzzle</span>
-          </button>
+    <header class="sticky top-0 z-40 border-b border-room-700 bg-room-850">
+      <div class="mx-auto flex h-14 w-full max-w-[64rem] items-center justify-between gap-3 px-4 sm:px-6">
+        <div class="flex items-center gap-2 py-1">
+          <CrosswordMonster :size="22" />
+          <span class="text-[12.5px] font-semibold tracking-[0.01em] text-plate-100">crossword.monster</span>
         </div>
 
-        <p
-          v-else
-          class="hidden text-sm text-orange-50 md:block"
+        <button
+          v-if="crossword"
+          type="button"
+          class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
+          @click="resetApp"
         >
-          scan. solve. share.
-        </p>
+          <ArrowPathIcon class="size-3.5" />
+          New puzzle
+        </button>
       </div>
     </header>
 
-    <main class="mx-auto w-full max-w-7xl px-4 py-6 sm:px-6 lg:px-8">
+    <main
+      id="main"
+      class="mx-auto w-full flex-1 px-4 pb-10 pt-5 sm:px-6 sm:pt-7"
+    >
       <section
         v-if="step === 'upload'"
-        class="pt-8"
+        class="mx-auto flex w-full max-w-[26rem] flex-col gap-3 sm:max-w-[34rem]"
       >
-        <div class="mb-8 text-center">
-          <h1
-            ref="heading"
-            tabindex="-1"
-            class="text-xl font-semibold text-balance text-gray-900 focus:outline-none"
-          >
-            Scan a crossword puzzle
-          </h1>
-          <p class="mt-2 text-pretty text-gray-600">
-            Upload or take a photo of a crossword puzzle to get started
-          </p>
-        </div>
+        <h1
+          ref="heading"
+          tabindex="-1"
+          class="font-serif text-[22px] leading-tight text-balance text-plate-100 focus:outline-none"
+        >
+          Scan a crossword
+        </h1>
+        <p class="max-w-[42ch] text-[12.5px] leading-relaxed text-steel-400">
+          Take a photo of a printed crossword, with the grid and the clues in the picture, and solve it here.
+        </p>
 
-        <ImageUpload @uploaded="handleImageUpload" />
+        <ImageUpload
+          class="mt-1"
+          @uploaded="handleImageUpload"
+        />
 
-        <div class="mt-8 text-center text-sm text-pretty text-gray-600">
-          <p>Works with newspaper puzzles, printouts, and screen captures</p>
-          <p class="mt-2">
-            For best results, make sure the crossword grid is clearly visible and well lit
-          </p>
-        </div>
+        <p class="mt-1 max-w-[60ch] text-[12px] leading-relaxed text-steel-400">
+          Works with newspapers, printouts and screenshots. For a photo, keep the page flat and well lit, with the whole grid in frame.
+        </p>
       </section>
 
       <section
         v-else-if="step === 'process' && uploadedImage"
-        class="mx-auto max-w-2xl"
+        class="mx-auto flex w-full max-w-[26rem] flex-col gap-3 sm:max-w-[34rem]"
       >
-        <div class="mb-6 flex items-center justify-between">
+        <div class="flex items-start justify-between gap-3">
           <h1
             ref="heading"
             tabindex="-1"
-            class="text-xl font-semibold text-gray-900 focus:outline-none"
+            class="font-serif text-[22px] leading-tight text-plate-100 focus:outline-none"
           >
-            Processing image
+            Scanning your photo
           </h1>
           <button
             type="button"
-            class="pressable rounded-md px-2 py-1 text-sm text-orange-800 hover:bg-orange-100"
+            class="pressable -mt-1 shrink-0 rounded-sm px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-400 hover:bg-room-800 hover:text-steel-200"
             @click="resetApp"
           >
             Cancel
@@ -241,24 +234,28 @@ async function copyShareLink() {
         <div
           v-if="processingError"
           role="alert"
-          class="mt-4 rounded-lg bg-red-50 p-4"
+          class="mt-1 border border-reticle-600 bg-room-850 p-3"
         >
-          <p class="text-sm text-red-700">
+          <p class="flex items-start gap-2 text-[12px] leading-relaxed text-plate-100">
+            <span
+              class="mt-1.5 size-1.5 shrink-0 rounded-full bg-reticle-500"
+              aria-hidden="true"
+            />
             {{ processingError }}
           </p>
           <button
             type="button"
-            class="pressable mt-2 rounded-md px-2 py-1 text-sm font-medium text-red-700 hover:bg-red-100"
+            class="pressable mt-2 h-9 rounded-sm bg-lamp-400 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-900 hover:bg-lamp-300"
             @click="resetApp"
           >
-            Try again
+            Try another photo
           </button>
         </div>
       </section>
 
       <section
         v-else-if="crossword"
-        class="pt-4"
+        class="pt-1"
       >
         <h1
           ref="heading"
@@ -268,96 +265,107 @@ async function copyShareLink() {
           Solve the puzzle
         </h1>
 
+        <GridEditor
+          v-if="editing"
+          :grid="crossword.grid"
+          @save="saveGrid"
+          @cancel="stopEditing"
+        />
         <CrosswordGrid
+          v-else
           :key="crosswordKey"
           :grid="crossword.grid"
           :clues="crossword.clues"
+          :photo-url="photoUrl"
+          :source="crossword.source"
+          @share="shareCrossword"
+          @edit="editing = true"
         />
-
-        <dialog
-          ref="shareDialog"
-          closedby="any"
-          :aria-labelledby="shareTitleId"
-          class="m-auto w-[calc(100%-2rem)] max-w-md rounded-lg bg-white p-6 shadow-xl"
-        >
-          <h2
-            :id="shareTitleId"
-            class="text-lg font-semibold text-gray-900"
-          >
-            Share this puzzle
-          </h2>
-          <p
-            :id="shareHintId"
-            class="mt-1 text-sm text-gray-700"
-          >
-            Anyone with this link can open the puzzle. Your answers stay on this device.
-          </p>
-          <label
-            for="share-link"
-            class="mt-4 block text-sm font-medium text-gray-900"
-          >
-            Link
-          </label>
-          <div class="mt-1 flex">
-            <input
-              id="share-link"
-              type="text"
-              readonly
-              autofocus
-              :value="shareLink"
-              :aria-describedby="shareHintId"
-              class="min-w-0 flex-1 rounded-l-md border border-gray-400 px-2 py-1.5 text-base text-gray-900 sm:text-sm"
-              @focus="($event.target as HTMLInputElement).select()"
-            >
-            <button
-              type="button"
-              class="pressable flex items-center gap-1 rounded-r-md bg-orange-700 px-3 py-1.5 text-sm text-white hover:bg-orange-800"
-              @click="copyShareLink"
-            >
-              <DocumentDuplicateIcon class="size-4" />
-              Copy
-            </button>
-          </div>
-          <form
-            method="dialog"
-            class="mt-6 flex justify-end"
-          >
-            <button class="pressable rounded-md px-3 py-1.5 text-sm font-medium text-gray-700 hover:bg-gray-100">
-              Done
-            </button>
-          </form>
-        </dialog>
       </section>
     </main>
 
-    <footer class="mt-auto border-t border-orange-200 bg-orange-100 py-4">
-      <p class="mx-auto max-w-7xl px-4 text-center text-xs text-orange-800 sm:px-6 lg:px-8">
-        crossword.monster
-        &middot;
-        the friendly puzzle scanner
-        &middot;
-        made with <span
-          role="img"
-          aria-label="love"
-        >❤️</span> by <a
-          class="underline underline-offset-2 hover:no-underline"
-          href="https://roe.dev"
-        >daniel roe</a>
-        &middot;
+    <footer class="border-t border-room-700 bg-room-850">
+      <p class="mx-auto flex w-full max-w-[64rem] flex-wrap items-center gap-x-2 gap-y-1 px-4 py-4 text-[9px] uppercase tracking-[0.14em] text-steel-400 sm:px-6">
+        <span>the friendly puzzle scanner</span>
+        <span aria-hidden="true">·</span>
+        <span>
+          made by <a
+            class="text-steel-400 underline decoration-steel-600 underline-offset-2 hover:text-plate-100 hover:decoration-lamp-400"
+            href="https://roe.dev"
+          >daniel roe</a>
+        </span>
+        <span aria-hidden="true">·</span>
         <a
-          class="underline underline-offset-2 hover:no-underline"
+          class="text-steel-400 underline decoration-steel-600 underline-offset-2 hover:text-plate-100 hover:decoration-lamp-400"
           href="https://github.com/danielroe/crossword.monster"
         >source</a>
       </p>
     </footer>
 
+    <dialog
+      ref="shareDialog"
+      closedby="any"
+      :aria-labelledby="shareTitleId"
+      class="m-auto w-[calc(100%-2rem)] max-w-md border border-room-700 bg-room-850 p-5 text-steel-200"
+    >
+      <h2
+        :id="shareTitleId"
+        class="font-serif text-[18px] leading-snug text-plate-100"
+      >
+        Share this puzzle
+      </h2>
+      <p
+        :id="shareHintId"
+        class="mt-1.5 text-[12px] leading-relaxed text-steel-300"
+      >
+        Anyone with the link gets the grid and the clues, but not your answers.
+      </p>
+      <label
+        for="share-link"
+        class="mt-4 block text-[10px] uppercase tracking-[0.14em] text-steel-400"
+      >
+        Link
+      </label>
+      <div class="mt-1.5 flex rounded-sm outline-offset-2 has-focus-visible:outline-2 has-focus-visible:outline-lamp-400">
+        <input
+          id="share-link"
+          type="text"
+          readonly
+          autofocus
+          :value="shareLink"
+          :aria-describedby="shareHintId"
+          class="min-w-0 flex-1 rounded-l-sm border border-room-700 bg-room-900 px-2 py-1.5 text-base text-plate-100 focus-visible:outline-none sm:text-[12px]"
+          @focus="($event.target as HTMLInputElement).select()"
+        >
+        <button
+          type="button"
+          class="pressable flex items-center gap-1.5 rounded-r-sm bg-lamp-400 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-900 hover:bg-lamp-300 focus-visible:outline-none"
+          @click="copyShareLink"
+        >
+          <DocumentDuplicateIcon class="size-4" />
+          Copy
+        </button>
+      </div>
+      <form
+        method="dialog"
+        class="mt-5 flex justify-end"
+      >
+        <button class="pressable h-9 rounded-sm px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-300 hover:bg-room-800">
+          Done
+        </button>
+      </form>
+    </dialog>
+
     <Toaster
-      theme="light"
-      position="bottom-right"
+      theme="dark"
+      position="bottom-center"
       :toast-options="{
         style: {
-          background: 'rgb(255 247 237)',
-          border: '1px solid rgb(251 146 60)',
+          background: 'rgb(16 27 34)',
+          border: '1px solid rgb(29 52 65)',
+          color: 'rgb(202 221 229)',
+          fontSize: '12px',
+          fontFamily: 'Archivo, ui-sans-serif, system-ui, sans-serif',
         },
       }"
     />

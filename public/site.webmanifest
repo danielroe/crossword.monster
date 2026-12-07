@@ -1,7 +1,7 @@
 {
   "name": "crossword.monster",
   "short_name": "crossword",
-  "description": "Scan, solve, and share crossword puzzles with friends",
+  "description": "Take a photo of a printed crossword and solve it on your phone.",
   "start_url": "/",
   "icons": [
     {
@@ -17,7 +17,7 @@
       "purpose": "maskable"
     }
   ],
-  "theme_color": "#ca3500",
-  "background_color": "#fff7ed",
+  "theme_color": "#0b1318",
+  "background_color": "#0b1318",
   "display": "standalone"
 }

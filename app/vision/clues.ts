@@ -1,4 +1,6 @@
 import type { ClueSheet, Partition, Rect } from './page'
+import type { OcrWord } from './spelling'
+import { correctLine } from './spelling'
 
 export type Direction = 'across' | 'down'
 
@@ -50,6 +52,21 @@ export interface ResolvedClue {
 export interface OcrLine {
   text: string
   bbox: { x0: number, y0: number, x1: number, y1: number }
+}
+
+interface TesseractBlock {
+  paragraphs: { lines: { words: OcrWord[], bbox: OcrLine['bbox'] }[] }[]
+}
+
+/** Flattens Tesseract's block output into lines, correcting likely misreads when given a dictionary. */
+export function toOcrLines(blocks: TesseractBlock[] | null | undefined, dictionary?: Set<string>): OcrLine[] {
+  return (blocks ?? [])
+    .flatMap(block => block.paragraphs.flatMap(paragraph => paragraph.lines))
+    .map((line): OcrLine => ({
+      text: (dictionary ? correctLine(line.words, dictionary) : line.words.map(word => word.text).join(' ')).replace(/\s+/g, ' ').trim(),
+      bbox: line.bbox,
+    }))
+    .filter(line => line.text)
 }
 
 /** Entries in the grid, numbered in reading order. */
@@ -211,6 +228,33 @@ export function mergeReadings(readings: { source: string, clues: ParsedClue[] }[
   return [...best.values()].sort((a, b) => a.direction.localeCompare(b.direction) || a.number - b.number)
 }
 
+/** Whether a clue checks out against the grid, given whether the puzzle prints enumerations at all. */
+function isConfirmed(clue: ResolvedClue, enumerated: boolean) {
+  return clue.verdict === 'ok' || (!enumerated && clue.verdict === 'no-enumeration')
+}
+
+/**
+ * Whether the puzzle prints enumerations. Puzzles without them have next to
+ * none, while a noisy reading of one that does still finds some.
+ */
+export function isEnumerated(clues: ResolvedClue[]) {
+  return clues.filter(c => c.enumeration).length > clues.length / 5
+}
+
+/** Below this share of confirmed entries, a reading is mostly noise. */
+export const MIN_CLUE_COVERAGE = 0.3
+
+/**
+ * Returns the clues when enough of the grid's entries have a confirmed clue,
+ * and an empty list when too few do to be worth showing.
+ */
+export function usableClues(clues: ResolvedClue[], slots: Slot[]): ResolvedClue[] {
+  if (!slots.length) return []
+  const enumerated = isEnumerated(clues)
+  const confirmed = clues.filter(c => isConfirmed(c, enumerated)).length
+  return confirmed / slots.length >= MIN_CLUE_COVERAGE ? clues : []
+}
+
 export type SheetVariant = 'plain' | 'flat'
 
 export interface ReadCluesOptions {
@@ -219,7 +263,16 @@ export interface ReadCluesOptions {
   /** Encoded page image for OCR, in the plain or background-flattened variant. */
   page: (variant: SheetVariant) => Promise<Uint8Array>
   recognise: (image: Uint8Array, rectangle: Rect) => Promise<OcrLine[]>
-  onPass?: (pass: number, total: number) => void
+  /** Called before each region of the page is read. */
+  onRegion?: (region: ReadRegion) => void
+}
+
+export interface ReadRegion {
+  pass: number
+  passes: number
+  variant: SheetVariant
+  rectangles: Rect[]
+  index: number
 }
 
 /** OCR passes in order of how often each supplies the winning reading. */
@@ -236,24 +289,24 @@ const PLAN: [SheetVariant, Partition][] = [
  * Reads clues in several OCR passes over different page variants and
  * partitions, stopping once every slot in the grid has a settled clue.
  */
-export async function readClues({ slots, partitions, page, recognise, onPass }: ReadCluesOptions) {
+export async function readClues({ slots, partitions, page, recognise, onRegion }: ReadCluesOptions) {
   const plan = PLAN.filter(([, partition]) => partitions[partition]?.length)
   const readings: { source: string, clues: ParsedClue[] }[] = []
   const images = new Map<SheetVariant, Promise<Uint8Array>>()
   let clues: ResolvedClue[] = []
   for (const [variant, partition] of plan) {
-    onPass?.(readings.length + 1, plan.length)
     if (!images.has(variant)) images.set(variant, page(variant))
     const image = await images.get(variant)!
+    const rectangles = partitions[partition]!
     const regions: string[][] = []
-    for (const rectangle of partitions[partition]!) {
+    for (const [index, rectangle] of rectangles.entries()) {
+      onRegion?.({ pass: readings.length + 1, passes: plan.length, variant, rectangles, index })
       regions.push(attachHangingNumbers(await recognise(image, rectangle)))
     }
     readings.push({ source: `${variant}/${partition}`, clues: parseClues(regions, slots) })
     clues = mergeReadings(readings, slots)
-    const enumerated = clues.filter(c => c.enumeration).length > clues.length / 2
-    const settled = (v: Verdict) => v === 'ok' || (!enumerated && v === 'no-enumeration')
-    if (slots?.every(s => clues.some(c => c.number === s.number && c.direction === s.direction && settled(c.verdict)))) break
+    const enumerated = isEnumerated(clues)
+    if (slots?.every(s => clues.some(c => c.number === s.number && c.direction === s.direction && isConfirmed(c, enumerated)))) break
   }
   return { clues, passes: readings.length }
 }
