@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest'
+import { assignCellNumbers } from '../../../app/utils/grid-utils'
+import type { OcrLine, Slot } from '../../../app/vision/clues'
+import { attachHangingNumbers, gridSlots, mergeReadings, parseClues, readClues, resolveClue } from '../../../app/vision/clues'
+import { expectedGrid } from './fixtures'
+
+const cellsFrom = (text: string) => text.split('\n').map(row => [...row].map(ch => ({ isBlack: ch === '#' })))
+
+describe('gridSlots', () => {
+  it('should number entries the same way as the playable grid', () => {
+    const cells = cellsFrom(expectedGrid('telegraph-app-1'))
+    const numbered = assignCellNumbers(cells).flat().map(c => c.number).filter(Boolean)
+    expect([...new Set(gridSlots(cells).map(s => s.number))]).toEqual(numbered)
+  })
+
+  it('should report entry lengths', () => {
+    expect(gridSlots(cellsFrom('...\n.#.\n...'))).toEqual([
+      { number: 1, direction: 'across', length: 3 },
+      { number: 1, direction: 'down', length: 3 },
+      { number: 2, direction: 'down', length: 3 },
+      { number: 3, direction: 'across', length: 3 },
+    ])
+  })
+})
+
+describe('parseClues', () => {
+  it('should join wrapped lines and keep enumerations', () => {
+    const [clue] = parseClues([['Across', '1 Well established, like person at', 'front of the queue (4-8)']])
+    expect(clue).toMatchObject({
+      number: 1,
+      direction: 'across',
+      text: 'Well established, like person at front of the queue (4-8)',
+      enumerations: [{ value: '4-8', length: 12 }],
+    })
+  })
+
+  it('should treat a line starting with a lower number as a continuation', () => {
+    const clues = parseClues([['ACROSS', '9 What a fisherman takes', '3 home? (3,8)', '11 Card game (5)']])
+    expect(clues.map(c => [c.number, c.text])).toEqual([
+      [9, 'What a fisherman takes 3 home? (3,8)'],
+      [11, 'Card game (5)'],
+    ])
+  })
+
+  it('should read a clue on the same line as its header', () => {
+    const clues = parseClues([['Down 4 A masterpiece written up (6)']])
+    expect(clues).toMatchObject([{ number: 4, direction: 'down', text: 'A masterpiece written up (6)' }])
+  })
+
+  it('should start the down clues where numbering restarts without a header', () => {
+    const clues = parseClues([['ACROSS', '1 Soothing end to the day', '8 Loser of a war', '15 Bomb classification', '1 Elevating entertainment', '2 Welcome sign']])
+    expect(clues.map(c => `${c.number}${c.direction[0]}`)).toEqual(['1a', '8a', '15a', '1d', '2d'])
+  })
+
+  it('should start the down clues at the first down entry in the grid', () => {
+    const slots: Slot[] = [
+      { number: 1, direction: 'across', length: 5 },
+      { number: 2, direction: 'down', length: 5 },
+      { number: 8, direction: 'across', length: 5 },
+    ]
+    const clues = parseClues([['ACROSS', '1 Soothing end', '8 Loser of', '1 war', '2 Elevating entertainment']], slots)
+    expect(clues.map(c => [`${c.number}${c.direction[0]}`, c.text])).toEqual([
+      ['1a', 'Soothing end'],
+      ['8a', 'Loser of 1 war'],
+      ['2d', 'Elevating entertainment'],
+    ])
+  })
+
+  it('should ignore text before the first header', () => {
+    expect(parseClues([['12 Saturday Stumper', 'Across', '1 Skirt']])).toMatchObject([{ number: 1, text: 'Skirt' }])
+  })
+})
+
+describe('attachHangingNumbers', () => {
+  const line = (text: string, x0: number, y0: number): OcrLine => ({ text, bbox: { x0, y0, x1: x0 + 20, y1: y0 + 20 } })
+
+  it('should prefix each number to the text level with it', () => {
+    const lines = [line('1', 0, 0), line('4', 0, 40), line('Country blokes (7)', 30, 2), line('Local doctor (3)', 30, 41)]
+    expect(attachHangingNumbers(lines)).toEqual(['1 Country blokes (7)', '4 Local doctor (3)'])
+  })
+})
+
+describe('resolveClue', () => {
+  const slots: Slot[] = [{ number: 3, direction: 'down', length: 15 }, { number: 5, direction: 'across', length: 4 }]
+  const resolve = (line: string) => resolveClue(parseClues([['Down', line]])[0]!, slots)
+
+  it('should accept an enumeration matching the slot', () => {
+    expect(resolve('3 Going to the country (7,8)')).toMatchObject({ verdict: 'ok', text: 'Going to the country (7,8)' })
+  })
+
+  it('should accept an enumeration whose separator OCR dropped', () => {
+    expect(resolve('3 Going to the country (78)')).toMatchObject({ verdict: 'ok', text: 'Going to the country (78)' })
+  })
+
+  it('should choose the enumeration that fits and cut trailing noise', () => {
+    expect(resolve('3 Pick (5) or (15) 7 Next')).toMatchObject({ verdict: 'ok', text: 'Pick (5) or (15)' })
+  })
+
+  it('should flag mismatches and missing slots', () => {
+    expect(resolve('3 Too short (6)').verdict).toBe('length-mismatch')
+    expect(resolve('3 No enumeration').verdict).toBe('no-enumeration')
+    expect(resolve('9 Nowhere (4)').verdict).toBe('no-slot')
+    expect(resolveClue(parseClues([['Down', '9 Nowhere (4)']])[0]!, null).verdict).toBe('unchecked')
+  })
+
+  it('should close an enumeration cut off at the end', () => {
+    expect(resolve('3 Going to the country (7,8').text).toBe('Going to the country (7,8)')
+  })
+})
+
+describe('readClues', () => {
+  const page = { left: 0, top: 0, width: 100, height: 100 }
+  const slots: Slot[] = [{ number: 1, direction: 'across', length: 5 }, { number: 1, direction: 'down', length: 4 }]
+  const lines = (...texts: string[]) => texts.map((text, k): OcrLine => ({ text, bbox: { x0: 0, y0: k * 20, x1: 50, y1: k * 20 + 10 } }))
+
+  async function run(readings: OcrLine[][]) {
+    const variants: string[] = []
+    const progress: number[] = []
+    let call = 0
+    const result = await readClues({
+      slots,
+      partitions: { page: [page], columns: [page], bands: [page] },
+      page: async (variant) => {
+        variants.push(variant)
+        return new Uint8Array()
+      },
+      recognise: async () => readings[Math.min(call++, readings.length - 1)]!,
+      onPass: pass => progress.push(pass),
+    })
+    return { ...result, variants, progress }
+  }
+
+  it('should stop once every slot has a confirmed clue', async () => {
+    const result = await run([lines('Across', '1 First (5)', 'Down', '1 Second (4)')])
+    expect(result).toMatchObject({ passes: 1, variants: ['plain'], progress: [1] })
+    expect(result.clues.map(c => c.verdict)).toEqual(['ok', 'ok'])
+  })
+
+  it('should stop once every slot has a clue in an unenumerated puzzle', async () => {
+    const result = await run([lines('Across', '1 First', 'Down', '1 Second')])
+    expect(result).toMatchObject({ passes: 1 })
+  })
+
+  it('should keep reading until a pass confirms the missing clue', async () => {
+    const result = await run([
+      lines('Across', '1 First (5)', 'Down', '1 Garbled (7)'),
+      lines('Across', '1 First (5)', 'Down', '1 Garbled (7)'),
+      lines('Across', '1 Frist (5)', 'Down', '1 Second (4)'),
+    ])
+    expect(result).toMatchObject({ passes: 3, variants: ['plain', 'flat'], progress: [1, 2, 3] })
+    expect(result.clues.map(c => c.text)).toEqual(['First (5)', 'Second (4)'])
+  })
+})
+
+describe('mergeReadings', () => {
+  it('should keep the reading that validates best', () => {
+    const slots: Slot[] = [{ number: 1, direction: 'across', length: 5 }]
+    const merged = mergeReadings([
+      { source: 'first', clues: parseClues([['Across', '1 Garbled (6)']]) },
+      { source: 'second', clues: parseClues([['Across', '1 Correct (5)']]) },
+      { source: 'third', clues: parseClues([['Across', '1 Also fine (5)']]) },
+    ], slots)
+    expect(merged).toMatchObject([{ text: 'Correct (5)', source: 'second', verdict: 'ok' }])
+  })
+})
