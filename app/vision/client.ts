@@ -1,0 +1,76 @@
+import type { OcrLine, ResolvedClue } from './clues'
+import { gridSlots, readClues } from './clues'
+import type { DetectedGrid } from './grid'
+import type { Envelope, VisionRequest, VisionResponse } from './worker'
+
+export interface CrosswordScan {
+  grid: DetectedGrid
+  clues: ResolvedClue[]
+}
+
+function connect(worker: Worker) {
+  let next = 0
+  const pending = new Map<number, (response: VisionResponse) => void>()
+  worker.onmessage = ({ data }: MessageEvent<Envelope<VisionResponse>>) => {
+    pending.get(data.id)?.(data)
+    pending.delete(data.id)
+  }
+  worker.onerror = (event) => {
+    for (const settle of pending.values()) settle({ type: 'error', message: event.message || 'Image processing failed' })
+    pending.clear()
+  }
+  return <T extends VisionResponse['type']>(request: VisionRequest, expected: T) => {
+    const id = next++
+    return new Promise<Extract<VisionResponse, { type: T }>>((resolve, reject) => {
+      pending.set(id, (response) => {
+        if (response.type === expected) resolve(response as Extract<VisionResponse, { type: T }>)
+        else reject(new Error(response.type === 'error' ? response.message : `Unexpected ${response.type} response`))
+      })
+      worker.postMessage({ ...request, id } satisfies Envelope<VisionRequest>)
+    })
+  }
+}
+
+async function createOcr() {
+  const { createWorker, PSM } = await import('tesseract.js')
+  const ocr = await createWorker('eng')
+  await ocr.setParameters({ tessedit_pageseg_mode: PSM.AUTO, preserve_interword_spaces: '1' })
+  return ocr
+}
+
+/**
+ * Finds the crossword grid in an image and reads its clues. Resolves to
+ * `null` when the image has no recognisable grid.
+ */
+export async function scanCrossword(image: Blob, onProgress: (message: string) => void = () => {}): Promise<CrosswordScan | null> {
+  const vision = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  const ocrReady = createOcr()
+  ocrReady.catch(() => {})
+  try {
+    const call = connect(vision)
+    onProgress('Detecting crossword grid...')
+    const analysed = await call({ type: 'analyse', image }, 'analysed')
+    if (!analysed.grid) return null
+
+    onProgress('Reading clues...')
+    const ocr = await ocrReady
+    const { clues } = await readClues({
+      slots: gridSlots(analysed.grid.cells),
+      partitions: analysed.partitions,
+      page: async variant => variant === 'plain' ? analysed.page : (await call({ type: 'flatten' }, 'flattened')).page,
+      recognise: async (page, rectangle) => {
+        const { data } = await ocr.recognize(new Blob([page as Uint8Array<ArrayBuffer>]), { rectangle }, { blocks: true, text: true })
+        return (data.blocks ?? [])
+          .flatMap(b => b.paragraphs.flatMap(p => p.lines))
+          .map((l): OcrLine => ({ text: l.text.replace(/\s+/g, ' ').trim(), bbox: l.bbox }))
+          .filter(l => l.text)
+      },
+      onPass: (pass, total) => onProgress(`Reading clues (pass ${pass} of ${total})...`),
+    })
+    return { grid: analysed.grid, clues }
+  }
+  finally {
+    vision.terminate()
+    ocrReady.then(ocr => ocr.terminate()).catch(() => {})
+  }
+}
