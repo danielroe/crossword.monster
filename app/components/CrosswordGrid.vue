@@ -64,10 +64,10 @@ const inputArea = computed(() => {
 })
 
 onMounted(() => {
-  if (!hasSavedProgress(props.grid)) return
+  if (!hasSavedProgress(props.grid, props.clues)) return
 
   let restored = false
-  loadGridProgress(props.grid).forEach((row, rowIndex) => {
+  loadGridProgress(props.grid, props.clues).forEach((row, rowIndex) => {
     row.forEach((saved, colIndex) => {
       const cell = props.grid[rowIndex]?.[colIndex]
       if (saved.value && cell) {
@@ -84,7 +84,7 @@ onMounted(() => {
 
 watch(() => props.grid, () => {
   if (props.grid.length === 0) return
-  saveGridProgress(props.grid)
+  saveGridProgress(props.grid, props.clues)
 }, { deep: true })
 
 function otherDirection(value: Direction): Direction {
@@ -246,7 +246,7 @@ function handleClearDialogClose() {
   for (const cell of whiteCells.value) {
     cell.value = undefined
   }
-  clearGridProgress(props.grid)
+  clearGridProgress(props.grid, props.clues)
   toast.success('Puzzle progress cleared')
 }
 </script>

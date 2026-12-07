@@ -1,5 +1,6 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
+import { toast } from 'vue-sonner'
 import type { Clue } from '#shared/types/grid'
 import CrosswordGrid from '~/components/CrosswordGrid.vue'
 
@@ -20,9 +21,9 @@ const clues: Clue[] = [
   { number: 3, direction: 'across', text: 'Bottom row (3)' },
 ]
 
-async function mountGrid(pattern = defaultPattern) {
+async function mountGrid(pattern = defaultPattern, puzzleClues = clues) {
   const wrapper = await mountSuspended(CrosswordGrid, {
-    props: { grid: createGrid(pattern), clues },
+    props: { grid: createGrid(pattern), clues: puzzleClues },
     attachTo: document.body,
   })
   const input = wrapper.get('input').element as HTMLInputElement
@@ -142,5 +143,53 @@ describe('CrosswordGrid', () => {
     await nextTick()
     expect(input.getAttribute('aria-label')).toMatch(/^3 Across/)
     wrapper.unmount()
+  })
+
+  it('restores saved progress for the same puzzle but not a different puzzle with the same grid', async () => {
+    const toastSpy = vi.spyOn(toast, 'success').mockImplementation(() => '')
+    try {
+      const otherClues: Clue[] = [
+        { number: 1, direction: 'across', text: 'Feline pet (3)' },
+        { number: 1, direction: 'down', text: 'Vehicle (3)' },
+        { number: 2, direction: 'down', text: 'Drink (3)' },
+        { number: 3, direction: 'across', text: 'Floor covering (3)' },
+      ]
+
+      const first = await mountGrid(defaultPattern, clues)
+      pressKey(first.input, 'c')
+      pressKey(first.input, 'a')
+      pressKey(first.input, 't')
+      await nextTick()
+      first.wrapper.unmount()
+
+      const different = await mountGrid(defaultPattern, otherClues)
+      expect(letters(different.wrapper).slice(0, 3)).toEqual(['', '', ''])
+      expect(toastSpy).not.toHaveBeenCalled()
+      different.wrapper.unmount()
+
+      const same = await mountGrid(defaultPattern, clues)
+      expect(letters(same.wrapper).slice(0, 3)).toEqual(['C', 'A', 'T'])
+      expect(toastSpy).toHaveBeenCalledWith('Puzzle progress loaded from your previous session')
+      same.wrapper.unmount()
+    }
+    finally {
+      toastSpy.mockRestore()
+    }
+  })
+
+  it('does not restore from legacy pattern-only localStorage keys', async () => {
+    const toastSpy = vi.spyOn(toast, 'success').mockImplementation(() => '')
+    try {
+      const { rows, cols, pattern } = compressGrid(createGrid(defaultPattern))
+      localStorage.setItem(`grid_${rows}_${cols}_${pattern}`, JSON.stringify({ '0-0': 'X', '0-1': 'Y', '0-2': 'Z' }))
+
+      const { wrapper } = await mountGrid(defaultPattern, clues)
+      expect(letters(wrapper).slice(0, 3)).toEqual(['', '', ''])
+      expect(toastSpy).not.toHaveBeenCalled()
+      wrapper.unmount()
+    }
+    finally {
+      toastSpy.mockRestore()
+    }
   })
 })
