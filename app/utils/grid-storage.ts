@@ -35,10 +35,8 @@ export function generateGridHash(grid: Grid, clues: Clue[]): string {
 /**
  * Saves the current grid progress to localStorage.
  */
-export function saveGridProgress(grid: Grid, clues: Clue[]): string {
+export function saveGridProgress(grid: Grid, clues: Clue[], key = generateGridHash(grid, clues)): string {
   if (typeof localStorage === 'undefined') return ''
-
-  const key = generateGridHash(grid, clues)
   const savedData: Record<string, string> = {}
 
   grid.forEach((row, rowIndex) => {
@@ -62,10 +60,8 @@ export function saveGridProgress(grid: Grid, clues: Clue[]): string {
 /**
  * Loads grid progress from localStorage and applies it to the grid.
  */
-export function loadGridProgress(grid: Grid, clues: Clue[]): Grid {
+export function loadGridProgress(grid: Grid, clues: Clue[], key = generateGridHash(grid, clues)): Grid {
   if (typeof localStorage === 'undefined') return grid
-
-  const key = generateGridHash(grid, clues)
 
   try {
     const savedDataString = localStorage.getItem(key)
@@ -98,10 +94,8 @@ export function loadGridProgress(grid: Grid, clues: Clue[]): Grid {
 /**
  * Clears the stored progress for a specific puzzle.
  */
-export function clearGridProgress(grid: Grid, clues: Clue[]): void {
+export function clearGridProgress(grid: Grid, clues: Clue[], key = generateGridHash(grid, clues)): void {
   if (typeof localStorage === 'undefined') return
-
-  const key = generateGridHash(grid, clues)
 
   try {
     localStorage.removeItem(key)
@@ -114,11 +108,10 @@ export function clearGridProgress(grid: Grid, clues: Clue[]): void {
 /**
  * Determines if there is saved progress for a puzzle.
  */
-export function hasSavedProgress(grid: Grid, clues: Clue[]): boolean {
+export function hasSavedProgress(grid: Grid, clues: Clue[], key = generateGridHash(grid, clues)): boolean {
   if (typeof localStorage === 'undefined') return false
 
   try {
-    const key = generateGridHash(grid, clues)
     return !!localStorage.getItem(key)
   }
   catch {

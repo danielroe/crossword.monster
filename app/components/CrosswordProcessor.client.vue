@@ -225,8 +225,10 @@ watch(() => props.image, (image, _, onCleanup) => {
               <span
                 v-else
                 aria-hidden="true"
-                class="sweep pointer-events-none absolute inset-x-0 top-0 h-px bg-lamp-300 shadow-[0_0_14px_3px_var(--color-lamp-400)]"
-              />
+                class="sweep pointer-events-none absolute inset-0"
+              >
+                <span class="block h-px w-full bg-lamp-300 shadow-[0_0_14px_3px_var(--color-lamp-400)]" />
+              </span>
             </div>
           </Transition>
         </div>
@@ -299,7 +301,7 @@ watch(() => props.image, (image, _, onCleanup) => {
 
 @keyframes pulse {
   50% {
-    fill-opacity: 0.05;
+    opacity: 0.4;
   }
 }
 

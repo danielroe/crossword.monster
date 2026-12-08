@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, ShareIcon, TrashIcon } from '@heroicons/vue/24/outline'
-import { useFocus } from '@vueuse/core'
+import { useEventListener, useFocus } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { Cell, Clue, Grid, ScanSource } from '#shared/types/grid'
 import { cellPatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
@@ -37,20 +37,51 @@ const rows = computed(() => props.grid.length)
 const cols = computed(() => props.grid[0]?.length ?? 0)
 const cells = computed(() => props.grid.flat())
 const whiteCells = computed(() => cells.value.filter(cell => !cell.isBlack))
-const filledCount = computed(() => whiteCells.value.filter(cell => cell.value).length)
+const filledCount = computed(() => {
+  let count = 0
+  for (const cell of whiteCells.value) {
+    if (cell.value) count++
+  }
+  return count
+})
 const completion = computed(() => whiteCells.value.length ? Math.round((filledCount.value / whiteCells.value.length) * 100) : 0)
+
+const cluesByDirection = computed(() => {
+  const across: Clue[] = []
+  const down: Clue[] = []
+  const acrossIndex = new Map<number, number>()
+  const downIndex = new Map<number, number>()
+  for (const clue of props.clues) {
+    if (clue.direction === 'across') {
+      if (!acrossIndex.has(clue.number)) acrossIndex.set(clue.number, across.length)
+      across.push(clue)
+    }
+    else {
+      if (!downIndex.has(clue.number)) downIndex.set(clue.number, down.length)
+      down.push(clue)
+    }
+  }
+  return {
+    across: { list: across, indexByNumber: acrossIndex },
+    down: { list: down, indexByNumber: downIndex },
+  }
+})
 
 const currentWord = computed(() => selectedCell.value
   ? getAllCellsInWord(props.grid, selectedCell.value.row, selectedCell.value.col, direction.value)
   : [])
 const currentWordCells = computed(() => new Set(currentWord.value))
 const currentWordNumber = computed(() => currentWord.value[0]?.number)
-const currentClue = computed(() => props.clues.find(clue => clue.number === currentWordNumber.value && clue.direction === direction.value))
+const currentDirectionClues = computed(() => cluesByDirection.value[direction.value])
+const currentClueIndex = computed(() => currentWordNumber.value !== undefined
+  ? (currentDirectionClues.value.indexByNumber.get(currentWordNumber.value) ?? -1)
+  : -1)
+const currentClue = computed(() => currentClueIndex.value >= 0 ? currentDirectionClues.value.list[currentClueIndex.value] : undefined)
 const directionLabel = computed(() => direction.value === 'across' ? 'Across' : 'Down')
-const cluePosition = computed(() => {
-  const list = props.clues.filter(clue => clue.direction === direction.value)
-  return { index: list.findIndex(clue => clue.number === currentWordNumber.value) + 1, total: list.length }
-})
+const cluePosition = computed(() => ({
+  index: currentClueIndex.value + 1,
+  total: currentDirectionClues.value.list.length,
+}))
 
 const suspectCells = computed(() => cells.value.filter(cell => cell.uncertain).length)
 const suspectClues = computed(() => props.clues.filter(clue => clue.uncertain).length)
@@ -62,8 +93,8 @@ const suspectSummary = computed(() => {
 })
 
 const cluesAfterCurrent = computed(() => {
-  const list = props.clues.filter(clue => clue.direction === direction.value)
-  const index = list.findIndex(clue => clue.number === currentWordNumber.value)
+  const { list } = currentDirectionClues.value
+  const index = currentClueIndex.value
   if (index === -1) return list.slice(0, 3)
   return [...list.slice(index + 1), ...list.slice(0, index)].slice(0, 3)
 })
@@ -82,19 +113,17 @@ function cellTone(cell: Cell) {
   return 'bg-plate-50'
 }
 
-function area(first: Cell, last: Cell) {
-  return {
-    left: `${(first.col / cols.value) * 100}%`,
-    top: `${(first.row / rows.value) * 100}%`,
-    width: `${((last.col - first.col + 1) / cols.value) * 100}%`,
-    height: `${((last.row - first.row + 1) / rows.value) * 100}%`,
-  }
-}
-
 const wordOutline = computed(() => {
   const first = currentWord.value[0]
   const last = currentWord.value.at(-1)
-  return first && last ? area(first, last) : undefined
+  if (!first || !last) return undefined
+  const spanCols = last.col - first.col + 1
+  const spanRows = last.row - first.row + 1
+  return {
+    width: `${(spanCols / cols.value) * 100}%`,
+    height: `${(spanRows / rows.value) * 100}%`,
+    transform: `translate3d(${(first.col / spanCols) * 100}%, ${(first.row / spanRows) * 100}%, 0)`,
+  }
 })
 
 const cursorStyle = computed(() => {
@@ -103,13 +132,18 @@ const cursorStyle = computed(() => {
   return {
     width: `${100 / cols.value}%`,
     height: `${100 / rows.value}%`,
-    transform: `translate(${cell.col * 100}%, ${cell.row * 100}%)`,
+    transform: `translate3d(${cell.col * 100}%, ${cell.row * 100}%, 0) scale(1.1)`,
   }
 })
 
-const inputArea = computed(() => {
+const inputStyle = computed(() => {
   const cell = selectedCell.value ?? whiteCells.value[0]
-  return cell ? area(cell, cell) : undefined
+  if (!cell) return undefined
+  return {
+    width: `${100 / cols.value}%`,
+    height: `${100 / rows.value}%`,
+    transform: `translate3d(${cell.col * 100}%, ${cell.row * 100}%, 0)`,
+  }
 })
 
 const photo = shallowRef<HTMLImageElement | null>(null)
@@ -147,8 +181,12 @@ function drawLens() {
   if (!matrix) return
 
   const ratio = Math.min(window.devicePixelRatio || 1, 3)
-  canvas.width = Math.round(size * ratio)
-  canvas.height = Math.round(size * ratio)
+  const targetWidth = Math.round(size * ratio)
+  const targetHeight = Math.round(size * ratio)
+  if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+    canvas.width = targetWidth
+    canvas.height = targetHeight
+  }
 
   const context = canvas.getContext('2d')
   if (!context) return
@@ -173,7 +211,7 @@ watch(() => props.photoUrl, (url) => {
   image.src = url
 }, { immediate: true })
 
-watch([lensOn, selectedCell, direction, photo], async () => {
+watch([lensOn, selectedCell, photo], async () => {
   if (!lensOn.value) return
   await nextTick()
   drawLens()
@@ -185,11 +223,42 @@ function toggleLens() {
   lensOn.value = !lensOn.value
 }
 
+const storageKey = computed(() => generateGridHash(props.grid, props.clues))
+
+let saveTimer: ReturnType<typeof setTimeout> | undefined
+let savePending = false
+
+function flushSave() {
+  if (!savePending) return
+  savePending = false
+  clearTimeout(saveTimer)
+  saveTimer = undefined
+  if (props.grid.length > 0) saveGridProgress(props.grid, props.clues, storageKey.value)
+}
+
+function cancelSave() {
+  savePending = false
+  clearTimeout(saveTimer)
+  saveTimer = undefined
+}
+
+function scheduleSave() {
+  savePending = true
+  clearTimeout(saveTimer)
+  saveTimer = setTimeout(flushSave, 250)
+}
+
+useEventListener('pagehide', flushSave)
+useEventListener(() => typeof document !== 'undefined' ? document : undefined, 'visibilitychange', () => {
+  if (document.visibilityState === 'hidden') flushSave()
+})
+onBeforeUnmount(flushSave)
+
 onMounted(() => {
-  if (!hasSavedProgress(props.grid, props.clues)) return
+  if (!hasSavedProgress(props.grid, props.clues, storageKey.value)) return
 
   let restored = false
-  loadGridProgress(props.grid, props.clues).forEach((row, rowIndex) => {
+  loadGridProgress(props.grid, props.clues, storageKey.value).forEach((row, rowIndex) => {
     row.forEach((saved, colIndex) => {
       const cell = props.grid[rowIndex]?.[colIndex]
       if (saved.value && cell && cell.value !== saved.value) {
@@ -203,11 +272,6 @@ onMounted(() => {
     toast.success('Restored your answers from last time')
   }
 })
-
-watch(() => props.grid, () => {
-  if (props.grid.length === 0) return
-  saveGridProgress(props.grid, props.clues)
-}, { deep: true })
 
 function otherDirection(value: Direction): Direction {
   return value === 'across' ? 'down' : 'across'
@@ -234,11 +298,15 @@ function stepInWord(delta: 1 | -1) {
   return currentWord.value[currentWord.value.indexOf(selectedCell.value) + delta]
 }
 
+function focusInput() {
+  if (document.activeElement !== input.value) input.value?.focus()
+}
+
 function handleCellClick(cell: Cell) {
   if (cell.isBlack) return
   if (focused.value && cell === selectedCell.value) toggleDirection()
   else select(cell)
-  input.value?.focus()
+  focusInput()
 }
 
 function handleFocus() {
@@ -285,13 +353,14 @@ function goToWord(delta: 1 | -1) {
     : findPreviousWordInSameOrientation(props.grid, start, direction.value)
   if (!target) return
   select(target)
-  input.value?.focus()
+  focusInput()
 }
 
 function enterLetter(letter: string) {
   const cell = selectedCell.value
   if (!cell) return
   cell.value = letter.toUpperCase()
+  scheduleSave()
   select(stepInWord(1) ?? findNextWordInSameOrientation(props.grid, cell, direction.value))
 }
 
@@ -301,13 +370,17 @@ function eraseLetter() {
 
   if (cell.value) {
     cell.value = ''
+    scheduleSave()
     select(stepInWord(-1))
     return
   }
 
   const previous = stepInWord(-1)
   if (previous) {
-    previous.value = ''
+    if (previous.value) {
+      previous.value = ''
+      scheduleSave()
+    }
     select(previous)
     return
   }
@@ -350,7 +423,10 @@ function handleKeydown(event: KeyboardEvent) {
       return
     case 'Delete':
       event.preventDefault()
-      cell.value = ''
+      if (cell.value) {
+        cell.value = ''
+        scheduleSave()
+      }
       return
   }
 
@@ -376,10 +452,11 @@ function openClearDialog() {
 function handleClearDialogClose() {
   if (clearDialog.value?.returnValue !== 'clear') return
 
+  cancelSave()
   for (const cell of whiteCells.value) {
     cell.value = undefined
   }
-  clearGridProgress(props.grid, props.clues)
+  clearGridProgress(props.grid, props.clues, storageKey.value)
   toast.success('Answers cleared')
 }
 </script>
@@ -404,8 +481,8 @@ function handleClearDialogClose() {
               <div
                 v-for="cell in cells"
                 :key="`${cell.row}-${cell.col}`"
-                class="relative transition-colors duration-150 motion-reduce:transition-none"
-                :style="{ gridRow: cell.row + 1, gridColumn: cell.col + 1 }"
+                v-memo="[cell.value, selectedCell === cell, currentWordCells.has(cell), cell.isBlack, cell.number, cell.uncertain]"
+                class="cell relative"
                 :class="cellTone(cell)"
                 @click="handleCellClick(cell)"
               >
@@ -422,28 +499,25 @@ function handleClearDialogClose() {
               </div>
 
               <div
-                v-if="focused && wordOutline"
-                class="pointer-events-none absolute z-10 ring-1 ring-lamp-500"
+                v-if="wordOutline"
+                v-show="focused"
+                class="pointer-events-none absolute left-0 top-0 z-10 ring-1 ring-lamp-500"
                 :style="wordOutline"
               />
               <div
-                v-if="focused && cursorStyle"
+                v-if="cursorStyle"
+                v-show="focused"
                 class="cursor pointer-events-none absolute left-0 top-0 z-20"
                 :style="cursorStyle"
                 aria-hidden="true"
-              >
-                <span
-                  :key="`${selectedCell?.row}-${selectedCell?.col}`"
-                  class="cursor-frame absolute inset-0"
-                />
-              </div>
+              />
             </div>
 
             <input
               ref="input"
               type="text"
-              class="pointer-events-none absolute m-0 border-0 bg-transparent p-0 text-base text-transparent caret-transparent outline-hidden"
-              :style="inputArea"
+              class="pointer-events-none absolute left-0 top-0 m-0 border-0 bg-transparent p-0 text-base text-transparent caret-transparent outline-hidden"
+              :style="inputStyle"
               :aria-label="inputLabel"
               :aria-describedby="clueId"
               autocomplete="off"
@@ -552,6 +626,7 @@ function handleClearDialogClose() {
             class="pressable flex size-8 items-center justify-center rounded-sm border border-room-700 text-steel-300 hover:bg-room-800 disabled:opacity-40"
             aria-label="Previous clue"
             :disabled="!currentWordNumber"
+            @mousedown.prevent
             @click="goToWord(-1)"
           >
             <ChevronLeftIcon class="size-4" />
@@ -561,6 +636,7 @@ function handleClearDialogClose() {
             class="pressable flex size-8 items-center justify-center rounded-sm border border-room-700 text-steel-300 hover:bg-room-800 disabled:opacity-40"
             aria-label="Next clue"
             :disabled="!currentWordNumber"
+            @mousedown.prevent
             @click="goToWord(1)"
           >
             <ChevronRightIcon class="size-4" />
@@ -593,8 +669,8 @@ function handleClearDialogClose() {
         </h2>
         <ol class="mt-1.5">
           <li
-            v-for="clue in cluesAfterCurrent"
-            :key="`${clue.number}-${clue.direction}`"
+            v-for="(clue, index) in cluesAfterCurrent"
+            :key="index"
             class="flex items-baseline gap-2 border-b border-room-800 py-1.5 text-[12px] last:border-b-0"
           >
             <span class="tabular w-5 shrink-0 text-right text-[10px] font-semibold text-steel-400">{{ clue.number }}</span>
@@ -616,8 +692,8 @@ function handleClearDialogClose() {
           >{{ filledCount }} / {{ whiteCells.length }}</label>
           <span class="relative h-0.5 flex-1 bg-room-700">
             <span
-              class="absolute inset-y-0 left-0 bg-lamp-400"
-              :style="{ width: `${completion}%` }"
+              class="absolute inset-0 origin-left bg-lamp-400"
+              :style="{ transform: `scaleX(${completion / 100})` }"
             />
           </span>
           <span class="tabular">{{ completion }}%</span>
@@ -703,35 +779,30 @@ function handleClearDialogClose() {
 
 <style scoped>
 .cursor {
-  transition: transform 140ms var(--ease-plate);
-}
-
-.cursor-frame {
-  transform: scale(1.1);
   outline: 2px solid var(--color-ink-900);
   outline-offset: -1px;
   box-shadow: 0 2px 8px rgb(11 19 24 / 0.35);
-  animation: cursor-pop 220ms var(--ease-plate);
-}
-
-@keyframes cursor-pop {
-  from {
-    transform: scale(1.28);
-  }
+  will-change: transform;
+  transition: transform 90ms var(--ease-plate);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cursor {
     transition: none;
   }
-
-  .cursor-frame {
-    animation: none;
-  }
 }
 
 .board {
   container-type: inline-size;
+  contain: layout style;
+}
+
+.cell {
+  contain: layout style;
+}
+
+.solve-index {
+  contain: layout style;
 }
 
 .cell-letter {

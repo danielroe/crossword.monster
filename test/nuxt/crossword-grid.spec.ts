@@ -221,6 +221,109 @@ describe('CrosswordGrid', () => {
     wrapper.unmount()
   })
 
+  it('coalesces rapid keystrokes into a single saved write and flushes on hide or clear', async () => {
+    const { wrapper, input } = await mountGrid()
+    const key = generateGridHash(wrapper.props('grid'), wrapper.props('clues'))
+    vi.useFakeTimers()
+    const setItemSpy = vi.spyOn(localStorage, 'setItem')
+    try {
+      setItemSpy.mockClear()
+
+      pressKey(input, 'c')
+      pressKey(input, 'a')
+      pressKey(input, 't')
+      await nextTick()
+
+      expect(setItemSpy).not.toHaveBeenCalled()
+
+      vi.advanceTimersByTime(300)
+      expect(setItemSpy).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({
+        '0-0': 'C',
+        '0-1': 'A',
+        '0-2': 'T',
+      })
+
+      setItemSpy.mockClear()
+      pressKey(input, 'd')
+      window.dispatchEvent(new Event('pagehide'))
+      expect(setItemSpy).toHaveBeenCalledTimes(1)
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({
+        '0-0': 'C',
+        '0-1': 'A',
+        '0-2': 'T',
+        '2-0': 'D',
+      })
+
+      setItemSpy.mockClear()
+      pressKey(input, 'o')
+      const dialog = wrapper.get('dialog').element as HTMLDialogElement
+      dialog.returnValue = 'clear'
+      dialog.dispatchEvent(new Event('close'))
+      await nextTick()
+      vi.advanceTimersByTime(300)
+      expect(setItemSpy).not.toHaveBeenCalled()
+      expect(localStorage.getItem(key)).toBeNull()
+      expect(letters(wrapper)).toEqual(Array(9).fill(''))
+    }
+    finally {
+      wrapper.unmount()
+      setItemSpy.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it('flushes pending answers only when document visibility becomes hidden', async () => {
+    const { wrapper, input } = await mountGrid()
+    const key = generateGridHash(wrapper.props('grid'), wrapper.props('clues'))
+    const visibility = vi.spyOn(document, 'visibilityState', 'get')
+    vi.useFakeTimers()
+    try {
+      pressKey(input, 'c')
+      await nextTick()
+      expect(localStorage.getItem(key)).toBeNull()
+
+      visibility.mockReturnValue('visible')
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(localStorage.getItem(key)).toBeNull()
+
+      visibility.mockReturnValue('hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+      expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ '0-0': 'C' })
+    }
+    finally {
+      wrapper.unmount()
+      visibility.mockRestore()
+      vi.useRealTimers()
+    }
+  })
+
+  it.each(['Delete', 'Backspace on filled', 'Backspace on blank'])(
+    'persists an erasure using %s after the answer was saved',
+    async (mode) => {
+      const { wrapper, input } = await mountGrid()
+      const key = generateGridHash(wrapper.props('grid'), wrapper.props('clues'))
+      vi.useFakeTimers()
+      try {
+        pressKey(input, 'c')
+        await nextTick()
+        vi.advanceTimersByTime(300)
+        expect(JSON.parse(localStorage.getItem(key)!)).toEqual({ '0-0': 'C' })
+
+        if (mode !== 'Backspace on blank') pressKey(input, 'ArrowLeft')
+        pressKey(input, mode === 'Delete' ? 'Delete' : 'Backspace')
+        await nextTick()
+        expect(letters(wrapper)[0]).toBe('')
+        vi.advanceTimersByTime(300)
+        expect(JSON.parse(localStorage.getItem(key)!)).toEqual({})
+      }
+      finally {
+        wrapper.unmount()
+        vi.useRealTimers()
+      }
+    },
+  )
+
   it('offers the lens as a switch only when the scan photo is present', async () => {
     const source: ScanSource = { corners: [[0, 0], [1, 0], [1, 1], [0, 1]], rows: 3, cols: 3 }
     const shared = await mountGrid(defaultPattern, { source })

@@ -1,6 +1,8 @@
 import type { ScanSource } from '#shared/types/grid'
 import { applyHomography, perspectiveTransform } from '../vision/geometry'
 
+const homographyCache = new WeakMap<ScanSource['corners'], ReturnType<typeof perspectiveTransform>>()
+
 export interface PatchTransform {
   a: number
   b: number
@@ -42,7 +44,11 @@ export function cellPatchTransform({
   if (source.corners.length < 4 || !(source.rows > 0) || !(source.cols > 0)) return null
   if (row < 0 || col < 0 || row >= source.rows || col >= source.cols) return null
 
-  const unitToPage = perspectiveTransform([[0, 0], [1, 0], [1, 1], [0, 1]], source.corners)
+  let unitToPage = homographyCache.get(source.corners)
+  if (unitToPage === undefined) {
+    unitToPage = perspectiveTransform([[0, 0], [1, 0], [1, 1], [0, 1]], source.corners)
+    homographyCache.set(source.corners, unitToPage)
+  }
   if (!unitToPage) return null
 
   const u = col / source.cols

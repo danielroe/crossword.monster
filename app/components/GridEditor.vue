@@ -13,9 +13,18 @@ const heading = useTemplateRef('heading')
 
 const draft = ref(props.grid.map(row => row.map(({ number: _, ...cell }): Cell => ({ ...cell }))))
 const numbered = computed(() => assignCellNumbers(draft.value))
+const cells = computed(() => numbered.value.flat())
 const rows = computed(() => draft.value.length)
 const cols = computed(() => draft.value[0]?.length ?? 0)
-const changed = computed(() => draft.value.flat().filter(cell => cell.isBlack !== props.grid[cell.row]?.[cell.col]?.isBlack).length)
+const changed = computed(() => {
+  let count = 0
+  for (const row of draft.value) {
+    for (const cell of row) {
+      if (cell.isBlack !== props.grid[cell.row]?.[cell.col]?.isBlack) count++
+    }
+  }
+  return count
+})
 
 function toggle(cell: Cell) {
   const original = props.grid[cell.row]![cell.col]!
@@ -62,10 +71,11 @@ onMounted(() => heading.value?.focus())
           }"
         >
           <button
-            v-for="cell in numbered.flat()"
+            v-for="cell in cells"
             :key="`${cell.row}-${cell.col}`"
+            v-memo="[cell.isBlack, cell.number, cell.uncertain, cell.isBlack !== grid[cell.row]?.[cell.col]?.isBlack]"
             type="button"
-            class="relative transition-colors duration-100 motion-reduce:transition-none"
+            class="cell relative"
             :class="cell.isBlack ? 'bg-ink-900 hover:bg-ink-700' : 'bg-plate-50 hover:bg-plate-200'"
             :aria-label="`Row ${cell.row + 1}, column ${cell.col + 1}, ${cell.isBlack ? 'black' : 'white'}`"
             @click="toggle(cell)"
@@ -115,6 +125,11 @@ onMounted(() => heading.value?.focus())
 <style scoped>
 .board {
   container-type: inline-size;
+  contain: layout style;
+}
+
+.cell {
+  contain: layout style;
 }
 
 .cell-number {
