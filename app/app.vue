@@ -68,11 +68,13 @@ function handleProcessed(result: Crossword) {
   crossword.value = result
   processingError.value = null
   updateUrlWithShareData(result.grid, result.clues)
+  trackEvent({ name: 'puzzle scanned', data: { size: `${result.grid.length}x${result.grid[0]?.length ?? 0}`, clues: result.clues.length } })
   focusHeading()
 }
 
 function handleProcessingError(error: string) {
   processingError.value = error
+  trackEvent({ name: 'scan failed' })
 }
 
 function clearState() {
@@ -89,6 +91,7 @@ function saveGrid(grid: Grid) {
   saveGridProgress(grid, clues)
   crossword.value = { ...crossword.value, grid, clues }
   updateUrlWithShareData(grid, clues)
+  trackEvent({ name: 'grid edited' })
   stopEditing()
 }
 
@@ -111,6 +114,7 @@ function loadFromHash(hash: string) {
   processingError.value = null
   editing.value = false
   crossword.value = shared
+  trackEvent({ name: 'shared puzzle opened' })
 }
 
 watch(() => route.hash, (hash) => {
@@ -136,6 +140,7 @@ async function shareCrossword() {
 
   updateUrlWithShareData(crossword.value.grid, crossword.value.clues)
   shareLink.value = window.location.href
+  trackEvent({ name: 'puzzle shared' })
 
   const data: ShareData = {
     title: 'Crossword',

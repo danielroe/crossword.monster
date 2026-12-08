@@ -5,6 +5,7 @@ export default defineNuxtConfig({
   modules: [
     '@nuxt/eslint',
     '@nuxt/fonts',
+    '@nuxt/scripts',
     '@nuxt/test-utils/module',
     'vue-sonner/nuxt',
   ],
@@ -31,12 +32,28 @@ export default defineNuxtConfig({
   css: [
     '~/assets/css/main.css',
   ],
+  runtimeConfig: {
+    public: {
+      vercelAnalytics: process.env.VERCEL_ENV === 'production',
+    },
+  },
   routeRules: {
     '/': { prerender: true },
   },
   compatibilityDate: '2024-04-03',
   vite: {
     plugins: [tailwindcss()],
+  },
+  hooks: {
+    // Analytics loads only on Vercel production deployments, so pages give the browser no hint to fetch it sooner.
+    'build:manifest'(manifest) {
+      for (const chunk of Object.values(manifest)) {
+        if (/utils\/vercel-analytics\.ts$/.test(chunk.src ?? chunk.file)) {
+          chunk.preload = false
+          chunk.prefetch = false
+        }
+      }
+    },
   },
   eslint: {
     config: {
