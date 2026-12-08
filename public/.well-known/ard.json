@@ -1,0 +1,22 @@
+{
+  "specVersion": "1.0",
+  "entries": [
+    {
+      "identifier": "urn:air:crossword.monster:skills/crossword-url",
+      "displayName": "Crossword URL Skill",
+      "type": "application/agent-skills+md",
+      "url": "https://crossword.monster/skills/crossword-url/SKILL.md",
+      "description": "Create and decode shareable, playable crossword.monster puzzle links from a grid and clues.",
+      "representativeQueries": [
+        "create a playable crossword link I can solve in the browser",
+        "encode a crossword grid and clues as a crossword.monster URL",
+        "decode a shared crossword.monster puzzle link"
+      ],
+      "tags": [
+        "crossword",
+        "puzzle",
+        "url-encoding"
+      ]
+    }
+  ]
+}
