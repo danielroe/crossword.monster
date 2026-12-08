@@ -1,0 +1,12 @@
+# crossword.monster
+
+> Scan, solve, and share printed crosswords on your phone. Everything runs in the browser with no account and no uploads.
+
+crossword.monster turns a photo or screenshot of a printed crossword into an interactive grid. Grid detection runs in a Web Worker, clues are read on-device with Tesseract.js and checked against SCOWL word lists, and puzzles can be shared as self-contained URLs whose state is encoded in the URL fragment (`#<base64>`).
+
+## Resources
+
+- [crossword.monster](https://crossword.monster/): Web application for scanning, solving, editing, and sharing crosswords.
+- [Crossword URL skill](https://crossword.monster/skills/crossword-url/SKILL.md): Reference for encoding and decoding playable crossword.monster puzzle links.
+- [ARD manifest](https://crossword.monster/.well-known/ard.json): Agentic Resource Discovery manifest for crossword.monster.
+- [Source code](https://github.com/danielroe/crossword.monster): MIT-licensed Nuxt repository on GitHub.
