@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mountSuspended } from '@nuxt/test-utils/runtime'
 import { toast } from 'vue-sonner'
 import type { Clue, ScanSource } from '#shared/types/grid'
@@ -335,5 +335,64 @@ describe('CrosswordGrid', () => {
     expect(lens.text()).toBe('Lens')
     expect(lens.attributes('aria-checked')).toBe('false')
     scanned.wrapper.unmount()
+  })
+
+  it('keeps the system keyboard and shows no keypad without a touch screen', async () => {
+    const { wrapper, input } = await mountGrid()
+    expect(input.hasAttribute('inputmode')).toBe(false)
+    expect(wrapper.find('[aria-label="Keyboard"]').exists()).toBe(false)
+    wrapper.unmount()
+  })
+
+  describe('on touch screens', () => {
+    beforeEach(() => {
+      vi.spyOn(window, 'matchMedia').mockImplementation(query => Object.assign(new EventTarget(), {
+        matches: query === '(pointer: coarse)',
+        media: query,
+        onchange: null,
+        addListener: () => {},
+        removeListener: () => {},
+      }) as unknown as MediaQueryList)
+    })
+
+    afterEach(() => {
+      vi.restoreAllMocks()
+    })
+
+    function keypadKey(wrapper: Awaited<ReturnType<typeof mountGrid>>['wrapper'], name: string) {
+      return wrapper.get('[aria-label="Keyboard"]').findAll('button').find(button => button.text() === name || button.attributes('aria-label')?.startsWith(name))!
+    }
+
+    it('types with the on-screen keypad', async () => {
+      const { wrapper, input } = await mountGrid()
+      expect(input.getAttribute('inputmode')).toBe('none')
+      input.blur()
+      const key = (name: string) => keypadKey(wrapper, name)
+
+      await key('C').trigger('click')
+      expect(document.activeElement).toBe(input)
+      await key('A').trigger('click')
+      await key('Delete letter').trigger('click')
+      expect(letters(wrapper).slice(0, 3)).toEqual(['C', '', ''])
+
+      await key('Switch direction').trigger('click')
+      expect(input.getAttribute('aria-label')).toBe('1 Across, letter 2 of 3, blank')
+
+      await key('Delete letter').trigger('click')
+      await key('Switch direction').trigger('click')
+      expect(input.getAttribute('aria-label')).toBe('1 Down, letter 1 of 3, blank')
+      wrapper.unmount()
+    })
+
+    it.each(['Delete letter', 'Switch direction'])('only selects the first cell when %s is pressed before a cell is selected', async (name) => {
+      const wrapper = await mountSuspended(CrosswordGrid, {
+        props: { grid: createGrid(defaultPattern), clues },
+        attachTo: document.body,
+      })
+
+      await keypadKey(wrapper, name).trigger('click')
+      expect(wrapper.get('input').attributes('aria-label')).toBe('1 Across, letter 1 of 3, blank')
+      wrapper.unmount()
+    })
   })
 })

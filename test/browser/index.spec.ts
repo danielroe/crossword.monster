@@ -46,6 +46,6 @@ test('hydrates a shared puzzle from the URL hash without warnings', async ({ pag
   await expect(page.getByText('Feline pet (3)')).toBeVisible()
   await expect(page.locator('html')).not.toHaveClass(/puzzle-loading/)
   await expect(page.locator('.upload-view')).toHaveCount(0)
-  await expect(page.locator('.solve-plate > div').first()).toHaveCSS('animation-name', 'none')
+  await expect(page.locator('.plate-fit > div').first()).toHaveCSS('animation-name', 'none')
   expect(warnings).toEqual([])
 })

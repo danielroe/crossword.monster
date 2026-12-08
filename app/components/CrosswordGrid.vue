@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, ShareIcon, TrashIcon } from '@heroicons/vue/24/outline'
-import { useEventListener, useFocus } from '@vueuse/core'
+import { useEventListener, useFocus, useMediaQuery } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { Cell, Clue, Grid, ScanSource } from '#shared/types/grid'
 import { cellPatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
@@ -24,6 +24,7 @@ const emit = defineEmits<{
 
 const input = useTemplateRef('input')
 const { focused } = useFocus(input)
+const keypad = useMediaQuery('(pointer: coarse)')
 const clearDialog = useTemplateRef('clearDialog')
 const clueId = useId()
 const progressId = useId()
@@ -391,6 +392,17 @@ function eraseLetter() {
   }
 }
 
+function typeLetter(letter: string) {
+  input.value?.focus()
+  enterLetter(letter)
+}
+
+function pressKey(action: () => void) {
+  const selected = selectedCell.value
+  input.value?.focus()
+  if (selected) action()
+}
+
 function handleKeydown(event: KeyboardEvent) {
   const cell = selectedCell.value
   if (!cell || event.ctrlKey || event.metaKey || event.altKey) return
@@ -463,201 +475,226 @@ function handleClearDialogClose() {
 
 <template>
   <div class="solve-layout">
-    <div class="solve-plate">
-      <PlatePanel :class="{ 'plate-in': animate }">
-        <div class="p-2.5 sm:p-3">
-          <div class="relative">
-            <div
-              class="board grid touch-manipulation select-none gap-px bg-plate-300 p-px"
-              :style="{
-                'gridTemplateRows': `repeat(${rows}, 1fr)`,
-                'gridTemplateColumns': `repeat(${cols}, 1fr)`,
-                'aspectRatio': `${cols} / ${rows}`,
-                '--cols': cols,
-              }"
-              aria-hidden="true"
-              @mousedown.prevent
-            >
-              <div
-                v-for="cell in cells"
-                :key="`${cell.row}-${cell.col}`"
-                v-memo="[cell.value, selectedCell === cell, currentWordCells.has(cell), cell.isBlack, cell.number, cell.uncertain]"
-                class="cell relative"
-                :class="cellTone(cell)"
-                @click="handleCellClick(cell)"
-              >
-                <span
-                  v-if="cell.number"
-                  class="cell-number tabular absolute left-0.5 top-0 font-semibold leading-none text-ink-700"
-                >{{ cell.number }}</span>
-                <span class="cell-letter absolute inset-0 flex items-end justify-center font-medium leading-none text-ink-900">{{ cell.value }}</span>
-                <span
-                  v-if="cell.uncertain"
-                  class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-reticle-500"
-                  aria-hidden="true"
-                />
-              </div>
-
-              <div
-                v-if="wordOutline"
-                v-show="focused"
-                class="pointer-events-none absolute left-0 top-0 z-10 ring-1 ring-lamp-500"
-                :style="wordOutline"
-              />
-              <div
-                v-if="cursorStyle"
-                v-show="focused"
-                class="cursor pointer-events-none absolute left-0 top-0 z-20"
-                :style="cursorStyle"
-                aria-hidden="true"
-              />
-            </div>
-
-            <input
-              ref="input"
-              type="text"
-              class="pointer-events-none absolute left-0 top-0 m-0 border-0 bg-transparent p-0 text-base text-transparent caret-transparent outline-hidden"
-              :style="inputStyle"
-              :aria-label="inputLabel"
-              :aria-describedby="clueId"
-              autocomplete="off"
-              autocorrect="off"
-              autocapitalize="characters"
-              spellcheck="false"
-              enterkeyhint="next"
-              @focus="handleFocus"
-              @keydown="handleKeydown"
-              @input="handleInput"
-            >
-
-            <div
-              v-if="lensOn && loupeStyle"
-              class="loupe pointer-events-none absolute z-30"
-              :style="loupeStyle"
-              aria-hidden="true"
-            >
-              <canvas
-                ref="lensCanvas"
-                class="size-full"
-              />
-            </div>
-          </div>
-        </div>
-      </PlatePanel>
-
-      <div class="mt-1 flex items-center justify-between gap-3">
-        <button
-          v-if="source && photoUrl"
-          type="button"
-          role="switch"
-          class="pressable -ml-2 flex items-center gap-2 rounded-sm px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-room-800 disabled:opacity-45"
-          :class="lensOn ? 'text-lamp-300' : 'text-steel-200'"
-          :aria-checked="lensOn"
-          :disabled="!lensAvailable"
-          @click="toggleLens"
+    <div
+      class="solve-stage"
+      :class="{ 'has-keypad': keypad }"
+    >
+      <div class="solve-plate">
+        <div
+          class="plate-fit"
+          :style="{ '--aspect': cols / rows }"
         >
-          <span
-            class="relative h-4 w-[30px] rounded-full ring-1 ring-inset"
-            :class="lensOn ? 'bg-lamp-400 ring-lamp-400' : 'bg-room-700 ring-steel-600'"
-            aria-hidden="true"
+          <PlatePanel :class="{ 'plate-in': animate }">
+            <div class="p-(--plate-pad)">
+              <div class="relative">
+                <div
+                  class="board grid touch-manipulation select-none gap-px bg-plate-300 p-px"
+                  :style="{
+                    'gridTemplateRows': `repeat(${rows}, 1fr)`,
+                    'gridTemplateColumns': `repeat(${cols}, 1fr)`,
+                    'aspectRatio': `${cols} / ${rows}`,
+                    '--cols': cols,
+                  }"
+                  aria-hidden="true"
+                  @mousedown.prevent
+                >
+                  <div
+                    v-for="cell in cells"
+                    :key="`${cell.row}-${cell.col}`"
+                    v-memo="[cell.value, selectedCell === cell, currentWordCells.has(cell), cell.isBlack, cell.number, cell.uncertain]"
+                    class="cell relative"
+                    :class="cellTone(cell)"
+                    @click="handleCellClick(cell)"
+                  >
+                    <span
+                      v-if="cell.number"
+                      class="cell-number tabular absolute left-0.5 top-0 font-semibold leading-none text-ink-700"
+                    >{{ cell.number }}</span>
+                    <span class="cell-letter absolute inset-0 flex items-end justify-center font-medium leading-none text-ink-900">{{ cell.value }}</span>
+                    <span
+                      v-if="cell.uncertain"
+                      class="pointer-events-none absolute inset-0 ring-1 ring-inset ring-reticle-500"
+                      aria-hidden="true"
+                    />
+                  </div>
+
+                  <div
+                    v-if="wordOutline"
+                    v-show="focused"
+                    class="pointer-events-none absolute left-0 top-0 z-10 ring-1 ring-lamp-500"
+                    :style="wordOutline"
+                  />
+                  <div
+                    v-if="cursorStyle"
+                    v-show="focused"
+                    class="cursor pointer-events-none absolute left-0 top-0 z-20"
+                    :style="cursorStyle"
+                    aria-hidden="true"
+                  />
+                </div>
+
+                <input
+                  ref="input"
+                  type="text"
+                  class="pointer-events-none absolute left-0 top-0 m-0 border-0 bg-transparent p-0 text-base text-transparent caret-transparent outline-hidden"
+                  :style="inputStyle"
+                  :aria-label="inputLabel"
+                  :aria-describedby="clueId"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="characters"
+                  spellcheck="false"
+                  enterkeyhint="next"
+                  :inputmode="keypad ? 'none' : undefined"
+                  @focus="handleFocus"
+                  @keydown="handleKeydown"
+                  @input="handleInput"
+                >
+
+                <div
+                  v-if="lensOn && loupeStyle"
+                  class="loupe pointer-events-none absolute z-30"
+                  :style="loupeStyle"
+                  aria-hidden="true"
+                >
+                  <canvas
+                    ref="lensCanvas"
+                    class="size-full"
+                  />
+                </div>
+              </div>
+            </div>
+          </PlatePanel>
+        </div>
+
+        <div class="mt-1 flex items-center justify-between gap-3">
+          <button
+            v-if="source && photoUrl"
+            type="button"
+            role="switch"
+            class="pressable -ml-2 flex items-center gap-2 rounded-sm px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-room-800 disabled:opacity-45"
+            :class="lensOn ? 'text-lamp-300' : 'text-steel-200'"
+            :aria-checked="lensOn"
+            :disabled="!lensAvailable"
+            @click="toggleLens"
           >
             <span
-              class="absolute left-0.5 top-0.5 size-3 rounded-full motion-safe:transition-transform motion-safe:duration-150"
-              :class="lensOn ? 'translate-x-3.5 bg-ink-900' : 'bg-steel-300'"
+              class="relative h-4 w-[30px] rounded-full ring-1 ring-inset"
+              :class="lensOn ? 'bg-lamp-400 ring-lamp-400' : 'bg-room-700 ring-steel-600'"
+              aria-hidden="true"
+            >
+              <span
+                class="absolute left-0.5 top-0.5 size-3 rounded-full motion-safe:transition-transform motion-safe:duration-150"
+                :class="lensOn ? 'translate-x-3.5 bg-ink-900' : 'bg-steel-300'"
+              />
+            </span>
+            <MagnifyingGlassIcon
+              class="size-4"
+              aria-hidden="true"
             />
-          </span>
-          <MagnifyingGlassIcon
-            class="size-4"
-            aria-hidden="true"
-          />
-          Lens
-        </button>
-        <button
-          type="button"
-          class="pressable -mr-2 ml-auto shrink-0 rounded-sm px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
-          @click="emit('edit')"
-        >
-          Fix grid
-        </button>
-      </div>
-      <p
-        v-if="suspectSummary"
-        class="tabular mt-1 flex items-center gap-1.5 text-[9px] uppercase tracking-[0.16em] text-steel-300"
-      >
-        <span
-          class="size-1.5 rounded-full bg-reticle-500"
-          aria-hidden="true"
-        />
-        {{ suspectSummary }}
-      </p>
-    </div>
-
-    <section
-      :id="clueId"
-      class="solve-clue border border-room-700 bg-room-850 px-3.5 pb-3 pt-2"
-      aria-live="polite"
-      aria-atomic="true"
-    >
-      <div class="flex items-center gap-2 text-[9px] uppercase tracking-[0.16em]">
-        <span class="text-steel-300"><span
-          v-if="currentWordNumber"
-          class="tabular text-[12px] font-semibold text-lamp-400"
-        >{{ currentWordNumber }}</span> {{ directionLabel }}</span>
-        <span
-          v-if="currentClue?.uncertain"
-          class="flex items-center gap-1.5 tracking-[0.14em] text-steel-300"
+            Lens
+          </button>
+          <button
+            type="button"
+            class="pressable -mr-2 ml-auto shrink-0 rounded-sm px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
+            @click="emit('edit')"
+          >
+            Fix grid
+          </button>
+        </div>
+        <p
+          v-if="suspectSummary"
+          class="tabular mt-1 flex items-center gap-1.5 text-[9px] uppercase tracking-[0.16em] text-steel-300"
         >
           <span
             class="size-1.5 rounded-full bg-reticle-500"
             aria-hidden="true"
           />
-          may be misread
-        </span>
-        <span
-          v-if="cluePosition.index"
-          class="tabular ml-auto text-steel-400"
-        >{{ cluePosition.index }} of {{ cluePosition.total }}</span>
-        <span
-          class="flex items-center gap-1"
-          :class="{ 'ml-auto': !cluePosition.index }"
-        >
-          <button
-            type="button"
-            class="pressable flex size-8 items-center justify-center rounded-sm border border-room-700 text-steel-300 hover:bg-room-800 disabled:opacity-40"
-            aria-label="Previous clue"
-            :disabled="!currentWordNumber"
-            @mousedown.prevent
-            @click="goToWord(-1)"
-          >
-            <ChevronLeftIcon class="size-4" />
-          </button>
-          <button
-            type="button"
-            class="pressable flex size-8 items-center justify-center rounded-sm border border-room-700 text-steel-300 hover:bg-room-800 disabled:opacity-40"
-            aria-label="Next clue"
-            :disabled="!currentWordNumber"
-            @mousedown.prevent
-            @click="goToWord(1)"
-          >
-            <ChevronRightIcon class="size-4" />
-          </button>
-        </span>
+          {{ suspectSummary }}
+        </p>
       </div>
-      <p
-        class="mt-1.5 min-h-[2.7em] font-serif text-[17px] leading-[1.35] text-pretty"
-        :class="clues.length && currentWordNumber ? 'text-plate-100' : 'text-steel-300'"
+
+      <section
+        :id="clueId"
+        class="solve-clue clue-bar border border-room-700 bg-room-850 lg:px-3.5 lg:pb-3 lg:pt-2"
+        aria-live="polite"
+        aria-atomic="true"
       >
-        <template v-if="!clues.length">
-          {{ source ? 'Couldn\'t read the clues from the photo, so use the printed ones.' : 'This puzzle was shared without its clues.' }}
-        </template>
-        <template v-else-if="currentWordNumber">
-          {{ currentClue?.text ?? 'No clue found for this answer' }}
-        </template>
-        <template v-else>
-          Select a cell to see its clue.
-        </template>
-      </p>
-    </section>
+        <div class="clue-head flex items-center gap-2 text-[9px] uppercase tracking-[0.16em] max-lg:hidden">
+          <span class="text-steel-300"><span
+            v-if="currentWordNumber"
+            class="tabular text-[12px] font-semibold text-lamp-400"
+          >{{ currentWordNumber }}</span> {{ directionLabel }}</span>
+          <span
+            v-if="currentClue?.uncertain"
+            class="flex items-center gap-1.5 tracking-[0.14em] text-steel-300"
+          >
+            <span
+              class="size-1.5 rounded-full bg-reticle-500"
+              aria-hidden="true"
+            />
+            may be misread
+          </span>
+          <span
+            v-if="cluePosition.index"
+            class="tabular ml-auto text-steel-400"
+          >{{ cluePosition.index }} of {{ cluePosition.total }}</span>
+        </div>
+        <button
+          type="button"
+          class="clue-prev pressable flex items-center justify-center text-steel-300 hover:bg-room-800 disabled:opacity-40 lg:size-8 lg:rounded-sm lg:border lg:border-room-700"
+          aria-label="Previous clue"
+          :disabled="!currentWordNumber"
+          @mousedown.prevent
+          @click="goToWord(-1)"
+        >
+          <ChevronLeftIcon class="size-4" />
+        </button>
+        <button
+          type="button"
+          class="clue-next pressable flex items-center justify-center text-steel-300 hover:bg-room-800 disabled:opacity-40 lg:size-8 lg:rounded-sm lg:border lg:border-room-700"
+          aria-label="Next clue"
+          :disabled="!currentWordNumber"
+          @mousedown.prevent
+          @click="goToWord(1)"
+        >
+          <ChevronRightIcon class="size-4" />
+        </button>
+        <p
+          class="clue-text font-serif text-[15px] leading-[1.3] text-pretty lg:mt-1.5 lg:min-h-[2.7em] lg:text-[17px] lg:leading-[1.35]"
+          :class="clues.length && currentWordNumber ? 'text-plate-100' : 'text-steel-300'"
+        >
+          <span
+            v-if="currentWordNumber"
+            class="mr-1.5 font-sans text-[10px] font-semibold uppercase tracking-[0.14em] text-lamp-400 lg:hidden"
+          ><span class="tabular">{{ currentWordNumber }}</span> {{ directionLabel }}</span>
+          <span
+            v-if="currentClue?.uncertain"
+            class="mr-1.5 inline-block size-1.5 rounded-full bg-reticle-500 align-middle lg:hidden"
+            role="img"
+            aria-label="may be misread"
+          />
+          <template v-if="!clues.length">
+            {{ source ? 'Couldn\'t read the clues from the photo, so use the printed ones.' : 'This puzzle was shared without its clues.' }}
+          </template>
+          <template v-else-if="currentWordNumber">
+            {{ currentClue?.text ?? 'No clue found for this answer' }}
+          </template>
+          <template v-else>
+            Select a cell to see its clue.
+          </template>
+        </p>
+      </section>
+
+      <SolveKeypad
+        v-if="keypad"
+        class="solve-keys"
+        :direction="direction"
+        @letter="typeLetter"
+        @erase="pressKey(eraseLetter)"
+        @toggle="pressKey(toggleDirection)"
+      />
+    </div>
 
     <div class="solve-rest">
       <section

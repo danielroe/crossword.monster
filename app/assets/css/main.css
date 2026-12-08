@@ -173,17 +173,119 @@
 
 @layer components {
   .solve-layout {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
+    display: flex;
+    flex-direction: column;
     gap: 0.75rem;
-    grid-template-areas:
-      'plate'
-      'clue'
-      'rest';
+  }
+
+  .solve-stage {
+    display: contents;
+  }
+
+  .solve-plate {
+    --plate-pad: 0.625rem;
+  }
+
+  @media (min-width: 40rem) {
+    .solve-plate {
+      --plate-pad: 0.75rem;
+    }
+  }
+
+  .clue-bar {
+    display: grid;
+    grid-template-columns: 2.75rem minmax(0, 1fr) 2.75rem;
+    grid-template-rows: 4.5rem;
+    grid-template-areas: 'prev text next';
+  }
+
+  .clue-head {
+    grid-area: head;
+  }
+
+  .clue-prev {
+    grid-area: prev;
+  }
+
+  .clue-next {
+    grid-area: next;
+  }
+
+  .clue-text {
+    grid-area: text;
+    align-self: center;
+    max-height: 100%;
+    overflow-y: auto;
+    padding-block: 0.375rem;
+  }
+
+  @media (max-width: 63.999rem) {
+    .solve-stage.has-keypad {
+      display: flex;
+      flex-direction: column;
+      gap: 0.375rem;
+      /* the sticky header and the page padding above the stage */
+      max-height: max(18rem, 100svh - 4.75rem);
+    }
+
+    .has-keypad .solve-plate {
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      container-type: inline-size;
+    }
+
+    .has-keypad .plate-fit {
+      display: flex;
+      height: calc((100cqw - 2 * var(--plate-pad)) / var(--aspect) + 2 * var(--plate-pad));
+      min-height: 0;
+      justify-content: center;
+      container-type: size;
+    }
+
+    .has-keypad .plate-fit > * {
+      width: min(100cqw, (100cqh - 2 * var(--plate-pad)) * var(--aspect) + 2 * var(--plate-pad));
+      align-self: flex-start;
+    }
+  }
+
+  @media (max-width: 63.999rem) and (orientation: landscape) {
+    .solve-stage.has-keypad {
+      display: grid;
+      height: max(18rem, 100svh - 4.75rem);
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      grid-template-rows: minmax(0, 1fr) auto;
+      grid-template-areas:
+        'plate clue'
+        'plate keys';
+      column-gap: 1rem;
+    }
+
+    .has-keypad .solve-plate {
+      grid-area: plate;
+    }
+
+    .has-keypad .solve-clue {
+      grid-area: clue;
+      align-self: end;
+    }
+
+    .has-keypad .solve-keys {
+      grid-area: keys;
+    }
+  }
+
+  @media (min-width: 40rem) and (max-width: 63.999rem) and (orientation: portrait) {
+    .has-keypad .solve-keys {
+      width: 100%;
+      max-width: 36rem;
+      margin-inline: auto;
+    }
   }
 
   @media (min-width: 64rem) {
     .solve-layout {
+      display: grid;
       max-width: 60rem;
       margin-inline: auto;
       grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
@@ -193,27 +295,58 @@
         'rest plate';
       column-gap: 2rem;
     }
-  }
 
-  .solve-clue {
-    grid-area: clue;
-  }
+    .solve-layout:has(.solve-keys) {
+      grid-template-rows: auto auto 1fr;
+      grid-template-areas:
+        'clue plate'
+        'keys plate'
+        'rest plate';
+    }
 
-  .solve-plate {
-    grid-area: plate;
+    .solve-clue {
+      grid-area: clue;
+    }
+
+    .solve-plate {
+      grid-area: plate;
+    }
+
+    .solve-keys {
+      grid-area: keys;
+    }
+
+    .solve-rest {
+      grid-area: rest;
+    }
+
+    .solve-clue,
+    .solve-keys,
+    .solve-plate,
+    .solve-rest {
+      align-self: start;
+    }
+
+    .clue-bar {
+      grid-template-columns: minmax(0, 1fr) auto auto;
+      grid-template-rows: auto auto;
+      grid-template-areas:
+        'head prev next'
+        'text text text';
+      column-gap: 0.25rem;
+    }
+
+    .clue-text {
+      max-height: none;
+      overflow-y: visible;
+      padding-block: 0;
+    }
   }
 
   .solve-rest {
-    grid-area: rest;
     display: flex;
     flex-direction: column;
     gap: 0.75rem;
-  }
-
-  .solve-clue,
-  .solve-plate,
-  .solve-rest {
-    align-self: start;
   }
 }
 

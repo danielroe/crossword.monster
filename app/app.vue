@@ -253,7 +253,8 @@ async function copyShareLink() {
 
     <main
       id="main"
-      class="mx-auto w-full flex-1 px-4 pb-10 pt-5 sm:px-6 sm:pt-7"
+      class="mx-auto w-full flex-1 px-4 pb-10 sm:px-6"
+      :class="step === 'solve' ? 'pt-2 lg:pt-7' : 'pt-5 sm:pt-7'"
     >
       <template v-if="step === 'upload'">
         <section class="upload-view mx-auto flex w-full max-w-[26rem] flex-col gap-3 sm:max-w-[34rem]">
@@ -302,11 +303,11 @@ async function copyShareLink() {
               </PlatePanel>
             </div>
 
-            <div class="solve-clue border border-room-700 bg-room-850 px-3.5 pb-3 pt-2">
-              <div class="flex h-8 items-center">
+            <div class="solve-clue border border-room-700 bg-room-850 px-3.5 pb-3 pt-2 max-lg:flex max-lg:h-[calc(4.5rem+2px)] max-lg:flex-col max-lg:justify-center max-lg:px-11 max-lg:py-0">
+              <div class="flex h-8 items-center max-lg:hidden">
                 <span class="h-2.5 w-20 rounded-xs bg-room-700" />
               </div>
-              <div class="mt-1.5 space-y-2 pb-1">
+              <div class="mt-1.5 space-y-2 pb-1 max-lg:mt-0 max-lg:pb-0">
                 <div class="h-4 w-4/5 rounded-xs bg-room-700/80" />
                 <div class="h-4 w-2/5 rounded-xs bg-room-700/60" />
               </div>
