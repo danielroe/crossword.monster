@@ -39,6 +39,7 @@ test.describe('prerendered output', () => {
         : join(publicDir, '404.html')
       res.writeHead(filePath.endsWith('404.html') && pathname !== '/404.html' ? 404 : 200, {
         'content-type': mimeTypes[extname(filePath)] || 'application/octet-stream',
+        'cache-control': 'no-store',
       })
       createReadStream(filePath).pipe(res)
     })
@@ -81,4 +82,24 @@ test.describe('prerendered output', () => {
       }
     })
   }
+
+  test('serves the app from the service worker offline', async ({ page, context }) => {
+    await page.goto(`${baseUrl}/`)
+    await page.evaluate(async () => {
+      await navigator.serviceWorker.ready
+    })
+    await page.reload()
+
+    await page.evaluate(() => fetch('/tesseract/worker.min.js'))
+
+    await context.setOffline(true)
+
+    await page.reload()
+    await expect(page.locator('.upload-view')).toBeVisible()
+    expect(await page.evaluate(async () => (await fetch('/tesseract/worker.min.js')).status)).toBe(200)
+
+    await page.goto('about:blank')
+    await page.goto(`${baseUrl}/${samplePuzzleHash}`)
+    await expect(page.getByText('Feline pet (3)')).toBeVisible()
+  })
 })

@@ -17,6 +17,7 @@ Everything happens in your browser. There's no account, and nothing is ever uplo
 ## Features
 
 - Built on [Nuxt](https://nuxt.com/), generated as a static site
+- Runs offline: a service worker precaches the generated site, so it keeps working without a connection
 - Grid detection written from scratch, running in a [Web Worker](https://developer.mozilla.org/en-US/docs/Web/API/Web_Workers_API)
 - Clue reading with [Tesseract.js](https://tesseract.projectnaptha.com/), plus a spelling check against [SCOWL](http://wordlist.aspell.net/) word lists
 - [Tailwind CSS](https://tailwindcss.com/) and [VueUse](https://vueuse.org/)
