@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { ArrowPathIcon, DocumentDuplicateIcon } from '@heroicons/vue/24/outline'
+import { ArrowPathIcon, ClockIcon, DocumentDuplicateIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { useClipboard, useObjectUrl } from '@vueuse/core'
 import { toast, Toaster } from 'vue-sonner'
 import type { Crossword, Grid } from '#shared/types/grid'
+import type { PuzzleHistoryEntry } from '~/utils/puzzle-history'
 
 const route = useRoute()
 
@@ -33,6 +34,9 @@ const heading = useTemplateRef('heading')
 const shareDialog = useTemplateRef('shareDialog')
 const shareTitleId = useId()
 const shareHintId = useId()
+const historyEntries = shallowRef<PuzzleHistoryEntry[]>([])
+const historyDialog = useTemplateRef('historyDialog')
+const historyTitleId = useId()
 
 const { copy } = useClipboard({ legacy: true })
 
@@ -64,11 +68,14 @@ function handleImageUpload(image: Blob) {
 }
 
 function handleProcessed(result: Crossword) {
+  if (!uploadedImage.value) return
   skipPlateIn.value = false
   crossword.value = result
   processingError.value = null
   updateUrlWithShareData(result.grid, result.clues)
   trackEvent({ name: 'puzzle scanned', data: { size: `${result.grid.length}x${result.grid[0]?.length ?? 0}`, clues: result.clues.length } })
+  recordPuzzleInHistory(result.grid, result.clues)
+  refreshHistory()
   focusHeading()
 }
 
@@ -86,12 +93,16 @@ function clearState() {
 }
 
 function saveGrid(grid: Grid) {
-  if (!crossword.value) return
-  const clues = recheckClues(grid, crossword.value.clues)
+  const current = crossword.value
+  if (!current) return
+
+  const clues = recheckClues(grid, current.clues)
   saveGridProgress(grid, clues)
-  crossword.value = { ...crossword.value, grid, clues }
+  crossword.value = { ...current, grid, clues }
   updateUrlWithShareData(grid, clues)
   trackEvent({ name: 'grid edited' })
+  replacePuzzleInHistory(current, { grid, clues })
+  refreshHistory()
   stopEditing()
 }
 
@@ -115,6 +126,8 @@ function loadFromHash(hash: string) {
   editing.value = false
   crossword.value = shared
   trackEvent({ name: 'shared puzzle opened' })
+  recordPuzzleInHistory(shared.grid, shared.clues)
+  refreshHistory()
 }
 
 watch(() => route.hash, (hash) => {
@@ -127,6 +140,7 @@ watch(() => route.hash, (hash) => {
 
 onMounted(async () => {
   const preloaded = document.documentElement.classList.contains('puzzle-loading')
+  refreshHistory()
   loadFromHash(route.hash)
   if (crossword.value) {
     skipPlateIn.value = preloaded
@@ -134,6 +148,29 @@ onMounted(async () => {
   }
   document.documentElement.classList.remove('puzzle-loading')
 })
+
+function refreshHistory() {
+  historyEntries.value = loadPuzzleHistory()
+}
+
+function openHistory() {
+  refreshHistory()
+  historyDialog.value?.showModal()
+}
+
+function openHistoryEntry(entry: PuzzleHistoryEntry) {
+  historyDialog.value?.close()
+  if (entry.data === crosswordKey.value) return
+
+  loadFromHash(`#${entry.data}`)
+  if (window.location.hash !== `#${entry.data}`) window.location.hash = entry.data
+  focusHeading()
+}
+
+function forgetHistoryEntry(entry: PuzzleHistoryEntry) {
+  forgetPuzzle(entry.data)
+  refreshHistory()
+}
 
 async function shareCrossword() {
   if (!crossword.value) return
@@ -190,15 +227,27 @@ async function copyShareLink() {
           <span class="text-[12.5px] font-semibold tracking-[0.01em] text-plate-100">crossword.monster</span>
         </div>
 
-        <button
-          v-if="crossword"
-          type="button"
-          class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
-          @click="resetApp"
-        >
-          <ArrowPathIcon class="size-3.5" />
-          New puzzle
-        </button>
+        <div class="flex items-center gap-1.5">
+          <button
+            v-if="historyEntries.length"
+            type="button"
+            class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
+            @click="openHistory"
+          >
+            <ClockIcon class="size-3.5" />
+            <span class="sr-only sm:not-sr-only">History</span>
+          </button>
+
+          <button
+            v-if="crossword"
+            type="button"
+            class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
+            @click="resetApp"
+          >
+            <ArrowPathIcon class="size-3.5" />
+            New puzzle
+          </button>
+        </div>
       </div>
     </header>
 
@@ -227,6 +276,17 @@ async function copyShareLink() {
           <p class="mt-1 max-w-[60ch] text-[12px] leading-relaxed text-steel-400">
             Works with newspapers, printouts and screenshots. For a photo, keep the page flat and well lit, with the whole grid in frame.
           </p>
+
+          <button
+            v-if="historyEntries.length"
+            type="button"
+            class="pressable mt-1 flex items-center gap-2 rounded-sm border border-room-700 bg-room-850 px-3 py-2.5 text-left hover:bg-room-800"
+            @click="openHistory"
+          >
+            <ClockIcon class="size-4 shrink-0 text-steel-300" />
+            <span class="text-[11px] font-semibold uppercase tracking-[0.12em] text-steel-200">Recent puzzles</span>
+            <span class="tabular ml-auto text-[11px] text-steel-400">{{ historyEntries.length }}</span>
+          </button>
         </section>
 
         <div
@@ -353,6 +413,80 @@ async function copyShareLink() {
         >source</a>
       </p>
     </footer>
+
+    <dialog
+      ref="historyDialog"
+      closedby="any"
+      :aria-labelledby="historyTitleId"
+      class="m-auto w-[calc(100%-2rem)] max-w-md border border-room-700 bg-room-850 p-5 text-steel-200"
+    >
+      <h2
+        :id="historyTitleId"
+        class="font-serif text-[18px] leading-snug text-plate-100"
+      >
+        Recent puzzles
+      </h2>
+      <p class="mt-1.5 text-[12px] leading-relaxed text-steel-300">
+        Puzzles opened on this device, with the letters you've filled in.
+      </p>
+
+      <ul
+        v-if="historyEntries.length"
+        class="mt-3 max-h-[60vh] overflow-y-auto border-t border-room-800"
+      >
+        <li
+          v-for="entry in historyEntries"
+          :key="entry.data"
+          class="flex items-center border-b border-room-800"
+        >
+          <button
+            type="button"
+            class="pressable flex min-w-0 flex-1 items-center gap-3 rounded-sm px-1 py-2.5 text-left hover:bg-room-800"
+            @click="openHistoryEntry(entry)"
+          >
+            <PuzzleThumbnail
+              :grid="entry.grid"
+              class="w-14 shrink-0 sm:w-16"
+            />
+            <span class="min-w-0">
+              <span class="tabular block text-[12px] font-semibold text-plate-100">{{ entry.cols }} × {{ entry.rows }}</span>
+              <span class="tabular mt-0.5 block text-[10px] uppercase tracking-[0.14em] text-steel-400">
+                {{ entry.filled === entry.total ? 'Complete' : `${entry.filled} of ${entry.total} filled` }}
+              </span>
+              <NuxtTime
+                :datetime="entry.updatedAt"
+                relative
+                numeric="auto"
+                class="mt-0.5 block text-[10px] text-steel-400"
+              />
+            </span>
+          </button>
+          <button
+            type="button"
+            aria-label="Remove from history"
+            class="pressable flex size-9 shrink-0 items-center justify-center rounded-sm text-steel-400 hover:bg-room-800 hover:text-plate-100"
+            @click="forgetHistoryEntry(entry)"
+          >
+            <XMarkIcon class="size-4" />
+          </button>
+        </li>
+      </ul>
+      <p
+        v-else
+        class="mt-3 border-t border-room-800 pt-3 text-[12px] text-steel-400"
+      >
+        Nothing here yet. Puzzles you scan or open are kept on this device.
+      </p>
+
+      <form
+        method="dialog"
+        class="mt-4 flex justify-end"
+      >
+        <button class="pressable h-9 rounded-sm px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-300 hover:bg-room-800">
+          Done
+        </button>
+      </form>
+    </dialog>
 
     <dialog
       ref="shareDialog"
