@@ -12,7 +12,7 @@
 
 Take a photo of a crossword, and crossword.monster turns it into a grid you can type into. If the scan misreads something, turn on the lens to see your photo under the selected cell, or fix the grid by hand. And you can send the puzzle to a friend as a link!
 
-Everything happens in your browser. There's no account, and nothing is never uploaded.
+Everything happens in your browser. There's no account, and nothing is ever uploaded.
 
 ## Features
 
