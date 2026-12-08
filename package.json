@@ -44,6 +44,7 @@
     "@playwright/test": "1.65.2",
     "@takumi-rs/core": "2.22.1",
     "@vue/test-utils": "2.6.0",
+    "beasties": "^0.5.7",
     "eslint": "10.16.0",
     "happy-dom": "21.0.4",
     "lint-staged": "17.7.0",
