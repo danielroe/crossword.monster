@@ -171,6 +171,61 @@
   }
 }
 
+@layer components {
+  .solve-layout {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.75rem;
+    grid-template-areas:
+      'plate'
+      'clue'
+      'rest';
+  }
+
+  @media (min-width: 64rem) {
+    .solve-layout {
+      max-width: 60rem;
+      margin-inline: auto;
+      grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
+      grid-template-rows: auto 1fr;
+      grid-template-areas:
+        'clue plate'
+        'rest plate';
+      column-gap: 2rem;
+    }
+  }
+
+  .solve-clue {
+    grid-area: clue;
+  }
+
+  .solve-plate {
+    grid-area: plate;
+  }
+
+  .solve-rest {
+    grid-area: rest;
+    display: flex;
+    flex-direction: column;
+    gap: 0.75rem;
+  }
+
+  .solve-clue,
+  .solve-plate,
+  .solve-rest {
+    align-self: start;
+  }
+}
+
+.puzzle-skeleton,
+html.puzzle-loading .upload-view {
+  display: none;
+}
+
+html.puzzle-loading .puzzle-skeleton {
+  display: block;
+}
+
 @utility pressable {
   @media (prefers-reduced-motion: no-preference) {
     transition-property: color, background-color, border-color, scale;

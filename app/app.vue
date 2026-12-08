@@ -11,6 +11,18 @@ const crossword = ref<Crossword | null>(null)
 const processingError = ref<string | null>(null)
 const shareLink = ref('')
 const editing = ref(false)
+const skipPlateIn = ref(false)
+
+onPrehydrate(() => {
+  try {
+    if (location.hash.length > 1 && atob(location.hash.slice(1)).startsWith('[[')) {
+      document.documentElement.classList.add('puzzle-loading')
+    }
+  }
+  catch {
+    return
+  }
+})
 
 const photoUrl = useObjectUrl(() => uploadedImage.value)
 
@@ -52,6 +64,7 @@ function handleImageUpload(image: Blob) {
 }
 
 function handleProcessed(result: Crossword) {
+  skipPlateIn.value = false
   crossword.value = result
   processingError.value = null
   updateUrlWithShareData(result.grid, result.clues)
@@ -67,6 +80,7 @@ function clearState() {
   crossword.value = null
   processingError.value = null
   editing.value = false
+  skipPlateIn.value = false
 }
 
 function saveGrid(grid: Grid) {
@@ -107,7 +121,15 @@ watch(() => route.hash, (hash) => {
   if (hash !== `#${crosswordKey.value}`) loadFromHash(hash)
 })
 
-onMounted(() => loadFromHash(route.hash))
+onMounted(async () => {
+  const preloaded = document.documentElement.classList.contains('puzzle-loading')
+  loadFromHash(route.hash)
+  if (crossword.value) {
+    skipPlateIn.value = preloaded
+    await nextTick()
+  }
+  document.documentElement.classList.remove('puzzle-loading')
+})
 
 async function shareCrossword() {
   if (!crossword.value) return
@@ -179,30 +201,54 @@ async function copyShareLink() {
       id="main"
       class="mx-auto w-full flex-1 px-4 pb-10 pt-5 sm:px-6 sm:pt-7"
     >
-      <section
-        v-if="step === 'upload'"
-        class="mx-auto flex w-full max-w-[26rem] flex-col gap-3 sm:max-w-[34rem]"
-      >
-        <h1
-          ref="heading"
-          tabindex="-1"
-          class="font-serif text-[22px] leading-tight text-balance text-plate-100 focus:outline-none"
+      <template v-if="step === 'upload'">
+        <section class="upload-view mx-auto flex w-full max-w-[26rem] flex-col gap-3 sm:max-w-[34rem]">
+          <h1
+            ref="heading"
+            tabindex="-1"
+            class="font-serif text-[22px] leading-tight text-balance text-plate-100 focus:outline-none"
+          >
+            Scan a crossword
+          </h1>
+          <p class="max-w-[42ch] text-[12.5px] leading-relaxed text-steel-400">
+            Take a photo of a printed crossword, with the grid and the clues in the picture, and solve it here.
+          </p>
+
+          <ImageUpload
+            class="mt-1"
+            @uploaded="handleImageUpload"
+          />
+
+          <p class="mt-1 max-w-[60ch] text-[12px] leading-relaxed text-steel-400">
+            Works with newspapers, printouts and screenshots. For a photo, keep the page flat and well lit, with the whole grid in frame.
+          </p>
+        </section>
+
+        <div
+          class="puzzle-skeleton pt-1"
+          aria-hidden="true"
         >
-          Scan a crossword
-        </h1>
-        <p class="max-w-[42ch] text-[12.5px] leading-relaxed text-steel-400">
-          Take a photo of a printed crossword, with the grid and the clues in the picture, and solve it here.
-        </p>
+          <div class="solve-layout">
+            <div class="solve-plate">
+              <PlatePanel class="plate-in">
+                <div class="p-2.5 sm:p-3">
+                  <div class="aspect-square bg-plate-200/70" />
+                </div>
+              </PlatePanel>
+            </div>
 
-        <ImageUpload
-          class="mt-1"
-          @uploaded="handleImageUpload"
-        />
-
-        <p class="mt-1 max-w-[60ch] text-[12px] leading-relaxed text-steel-400">
-          Works with newspapers, printouts and screenshots. For a photo, keep the page flat and well lit, with the whole grid in frame.
-        </p>
-      </section>
+            <div class="solve-clue border border-room-700 bg-room-850 px-3.5 pb-3 pt-2">
+              <div class="flex h-8 items-center">
+                <span class="h-2.5 w-20 rounded-xs bg-room-700" />
+              </div>
+              <div class="mt-1.5 space-y-2 pb-1">
+                <div class="h-4 w-4/5 rounded-xs bg-room-700/80" />
+                <div class="h-4 w-2/5 rounded-xs bg-room-700/60" />
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
 
       <section
         v-else-if="step === 'process' && uploadedImage"
@@ -278,6 +324,7 @@ async function copyShareLink() {
           :clues="crossword.clues"
           :photo-url="photoUrl"
           :source="crossword.source"
+          :animate="!skipPlateIn"
           @share="shareCrossword"
           @edit="editing = true"
         />

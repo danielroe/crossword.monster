@@ -7,12 +7,15 @@ import { cellPatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
 
 type Direction = 'across' | 'down'
 
-const props = defineProps<{
+const props = withDefaults(defineProps<{
   grid: Grid
   clues: Clue[]
   photoUrl?: string | null
   source?: ScanSource | null
-}>()
+  animate?: boolean
+}>(), {
+  animate: true,
+})
 
 const emit = defineEmits<{
   share: []
@@ -384,7 +387,7 @@ function handleClearDialogClose() {
 <template>
   <div class="solve-layout">
     <div class="solve-plate">
-      <PlatePanel class="plate-in">
+      <PlatePanel :class="{ 'plate-in': animate }">
         <div class="p-2.5 sm:p-3">
           <div class="relative">
             <div
@@ -699,45 +702,6 @@ function handleClearDialogClose() {
 </template>
 
 <style scoped>
-.solve-layout {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: 0.75rem;
-  grid-template-areas:
-    'plate'
-    'clue'
-    'rest';
-}
-
-@media (min-width: 64rem) {
-  .solve-layout {
-    max-width: 60rem;
-    margin-inline: auto;
-    grid-template-columns: minmax(0, 20rem) minmax(0, 1fr);
-    grid-template-rows: auto 1fr;
-    grid-template-areas:
-      'clue plate'
-      'rest plate';
-    column-gap: 2rem;
-  }
-}
-
-.solve-clue { grid-area: clue; }
-.solve-plate { grid-area: plate; }
-.solve-rest { grid-area: rest; }
-
-.solve-clue,
-.solve-plate,
-.solve-rest {
-  align-self: start;
-}
-
-.solve-rest {
-  display: flex;
-  flex-direction: column;
-  gap: 0.75rem;
-}
-
 .cursor {
   transition: transform 140ms var(--ease-plate);
 }
