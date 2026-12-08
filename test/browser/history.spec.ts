@@ -32,6 +32,37 @@ test('reopens a puzzle from history with its answers', async ({ page }) => {
   expect(letters).toHaveLength(3)
 })
 
+test('leaves room for the focus ring on a history entry', async ({ page }) => {
+  await page.goto(`/#${firstPuzzle}`)
+  await expect(page.getByRole('textbox')).toBeVisible()
+  await page.goto('/')
+  await page.getByRole('button', { name: /recent puzzles/i }).click()
+
+  const dialog = page.getByRole('dialog', { name: 'Recent puzzles' })
+  const gaps = await dialog.getByRole('list').evaluate((element) => {
+    const listBox = element.getBoundingClientRect()
+    const scrollPort = {
+      top: listBox.top + element.clientTop,
+      left: listBox.left + element.clientLeft,
+      bottom: listBox.top + element.clientTop + element.clientHeight,
+      right: listBox.left + element.clientLeft + element.clientWidth,
+    }
+
+    return [...element.querySelectorAll('button')].map((button) => {
+      const box = button.getBoundingClientRect()
+      return Math.min(
+        box.top - scrollPort.top,
+        box.left - scrollPort.left,
+        scrollPort.bottom - box.bottom,
+        scrollPort.right - box.right,
+      )
+    })
+  })
+
+  // :focus-visible draws a 2px outline 2px outside the focused element.
+  for (const gap of gaps) expect(gap).toBeGreaterThanOrEqual(4)
+})
+
 test('removes a puzzle from history', async ({ page }) => {
   await page.goto(`/#${firstPuzzle}`)
   await expect(page.getByRole('textbox')).toBeVisible()

@@ -432,7 +432,7 @@ async function copyShareLink() {
 
       <ul
         v-if="historyEntries.length"
-        class="mt-3 max-h-[60vh] overflow-y-auto border-t border-room-800"
+        class="mt-3 max-h-[60vh] overflow-y-auto border-t border-room-800 p-1.5"
       >
         <li
           v-for="entry in historyEntries"
