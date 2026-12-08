@@ -64,5 +64,5 @@
       "npx eslint --fix"
     ]
   },
-  "packageManager": "pnpm@11.29.0"
+  "packageManager": "pnpm@12.27.0"
 }
