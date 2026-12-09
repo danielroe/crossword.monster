@@ -1,4 +1,5 @@
 import { encodeBmp } from './bmp'
+import type { Mat3 } from './geometry'
 import type { DetectedGrid } from './grid'
 import { detectGrid } from './grid'
 import { toGray } from './image'
@@ -10,7 +11,7 @@ export type VisionRequest
     | { type: 'flatten' }
 
 export type VisionResponse
-  = | { type: 'analysed', grid: DetectedGrid | null, imageSize: Size, page: Uint8Array<ArrayBuffer>, pageSize: Size, pageGrid?: Rect, partitions: ClueSheet['partitions'] }
+  = | { type: 'analysed', grid: DetectedGrid | null, imageSize: Size, page: Uint8Array<ArrayBuffer>, pageSize: Size, pageGrid?: Rect, partitions: ClueSheet['partitions'], sourceFromTarget?: Mat3 }
     | { type: 'flattened', page: Uint8Array<ArrayBuffer> }
     | { type: 'error', message: string }
 
@@ -55,7 +56,7 @@ scope.onmessage = async ({ data: request }) => {
       const page = encodeBmp(sheet.image)
       const imageSize = { width: decoded.width, height: decoded.height }
       const pageSize = { width: sheet.image.width, height: sheet.image.height }
-      scope.postMessage({ id: request.id, type: 'analysed', grid, imageSize, page, pageSize, pageGrid: sheet.grid, partitions: sheet.partitions }, [page.buffer])
+      scope.postMessage({ id: request.id, type: 'analysed', grid, imageSize, page, pageSize, pageGrid: sheet.grid, partitions: sheet.partitions, sourceFromTarget: sheet.sourceFromTarget }, [page.buffer])
     }
     else {
       if (!sheet) throw new Error('No page to flatten')

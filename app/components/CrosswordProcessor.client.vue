@@ -3,6 +3,7 @@ import { useObjectUrl } from '@vueuse/core'
 import type { Clue, Crossword, ScanSource } from '#shared/types/grid'
 import type { ScanProgress } from '~/vision/client'
 import type { Point } from '~/vision/geometry'
+import { buildClueSources } from '~/utils/lens-transform'
 import { applyHomography, perspectiveTransform } from '~/vision/geometry'
 
 const props = defineProps<{
@@ -76,7 +77,7 @@ async function processImage(image: Blob, signal: AbortSignal) {
   reading.value = null
 
   try {
-    const { isEnumerated, scanCrossword } = await import('~/vision/client')
+    const { gridSlots, isEnumerated, scanCrossword } = await import('~/vision/client')
     const scan = await scanCrossword(image, (progress) => {
       if (progress.stage === 'detected') found.value = progress
       else if (progress.stage === 'reading') reading.value = progress
@@ -92,21 +93,37 @@ async function processImage(image: Blob, signal: AbortSignal) {
       uncertain: cell.repaired,
     }))))
     const enumerated = isEnumerated(scan.clues)
-    const clues = scan.clues
-      .filter(clue => clue.verdict !== 'no-slot')
-      .map(({ number, direction, text, verdict }): Clue => ({
-        number,
-        direction,
-        text,
-        uncertain: verdict === 'length-mismatch' || (verdict === 'no-enumeration' && enumerated),
-      }))
+    const clues: Clue[] = []
+    const unclaimed: Clue[] = []
+    for (const { number, direction, text, verdict } of scan.clues) {
+      if (verdict === 'no-slot') {
+        unclaimed.push({ number, direction, text })
+      }
+      else {
+        clues.push({
+          number,
+          direction,
+          text,
+          uncertain: verdict === 'length-mismatch' || (verdict === 'no-enumeration' && enumerated),
+        })
+      }
+    }
+    const clueSources = buildClueSources({
+      clues: scan.clues,
+      slots: gridSlots(scan.grid.cells),
+      sourceFromTarget: scan.sourceFromTarget,
+      imageWidth: scan.image.width,
+      imageHeight: scan.image.height,
+    })
     const source: ScanSource = {
       corners: scan.grid.corners.map(([x, y]) => [x / scan.image.width, y / scan.image.height]),
       rows: scan.grid.rows,
       cols: scan.grid.cols,
+      ...(clueSources ? { clues: clueSources } : {}),
+      ...(unclaimed.length ? { unclaimed } : {}),
     }
 
-    emit('processed', { grid, clues, source })
+    emit('processed', { grid, clues, unclaimed, source })
   }
   catch (error) {
     if (signal.aborted) return

@@ -3,7 +3,6 @@ import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, ShareIcon, Tras
 import { useEventListener, useFocus, useMediaQuery, usePreferredReducedMotion } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { Cell, Clue, Grid, ScanSource } from '#shared/types/grid'
-import { cellPatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
 
 type Direction = 'across' | 'down'
 
@@ -20,6 +19,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   share: []
   edit: []
+  editClues: []
 }>()
 
 const input = useTemplateRef('input')
@@ -33,7 +33,7 @@ const clearTitleId = useId()
 
 const selectedCell = shallowRef<Cell | null>(null)
 const direction = ref<Direction>('across')
-const lensOn = ref(false)
+const clueLensOn = ref(false)
 
 const rows = computed(() => props.grid.length)
 const cols = computed(() => props.grid[0]?.length ?? 0)
@@ -152,80 +152,34 @@ const inputStyle = computed(() => {
 })
 
 const photo = shallowRef<HTMLImageElement | null>(null)
-const lensCanvas = useTemplateRef('lensCanvas')
-const lensAvailable = computed(() => !!props.source && !!photo.value)
-
-const loupeStyle = computed(() => {
-  const cell = selectedCell.value
-  if (!cell) return undefined
-  return {
-    left: `${((cell.col + 0.5) / cols.value) * 100}%`,
-    top: `${((cell.row + 0.5) / rows.value) * 100}%`,
-  }
+const hasClueLensControl = computed(() => !!props.photoUrl && !!props.source?.clues && Object.keys(props.source.clues).length > 0)
+const currentClueSource = computed(() => {
+  if (!currentWordNumber.value || !props.source?.clues) return undefined
+  return props.source.clues[`${currentWordNumber.value}-${direction.value}`]
 })
 
-function drawLens() {
-  const canvas = lensCanvas.value
-  const image = photo.value
-  const source = props.source
-  const cell = selectedCell.value
-  if (!canvas || !image || !source || !cell) return
-
-  const size = canvas.clientWidth
-  if (!size) return
-  const transform = cellPatchTransform({
-    source,
-    row: cell.row,
-    col: cell.col,
-    size,
-    imageWidth: image.naturalWidth,
-    imageHeight: image.naturalHeight,
-  })
-  if (!transform) return
-  const matrix = patchCanvasMatrix(transform)
-  if (!matrix) return
-
-  const ratio = Math.min(window.devicePixelRatio || 1, 3)
-  const targetWidth = Math.round(size * ratio)
-  const targetHeight = Math.round(size * ratio)
-  if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
-    canvas.width = targetWidth
-    canvas.height = targetHeight
-  }
-
-  const context = canvas.getContext('2d')
-  if (!context) return
-
-  context.setTransform(1, 0, 0, 1, 0, 0)
-  context.clearRect(0, 0, canvas.width, canvas.height)
-  context.setTransform(...matrix.map(value => value * ratio) as [number, number, number, number, number, number])
-  context.imageSmoothingQuality = 'high'
-  context.drawImage(image, 0, 0)
-}
-
-watch(() => props.photoUrl, (url) => {
+watch(() => props.photoUrl, (url, _, onCleanup) => {
+  photo.value = null
   if (!url) {
-    photo.value = null
-    lensOn.value = false
+    clueLensOn.value = false
     return
   }
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
   const image = new Image()
   image.addEventListener('load', () => {
-    photo.value = image
+    if (active) photo.value = image
   })
   image.src = url
 }, { immediate: true })
 
-watch([lensOn, selectedCell, photo], async () => {
-  if (!lensOn.value) return
-  await nextTick()
-  drawLens()
-})
-
-function toggleLens() {
-  if (!lensAvailable.value) return
-  if (!lensOn.value && !selectedCell.value) select(whiteCells.value[0])
-  lensOn.value = !lensOn.value
+function toggleClueLens() {
+  if (!photo.value || !hasClueLensControl.value) return
+  if (!clueLensOn.value && !selectedCell.value) select(whiteCells.value[0])
+  if (!clueLensOn.value && !currentClueSource.value) return
+  clueLensOn.value = !clueLensOn.value
 }
 
 const storageKey = computed(() => generateGridHash(props.grid, props.clues))
@@ -573,53 +527,22 @@ function handleClearDialogClose() {
                   @keydown="handleKeydown"
                   @input="handleInput"
                 >
-
-                <div
-                  v-if="lensOn && loupeStyle"
-                  class="loupe pointer-events-none absolute z-30"
-                  :style="loupeStyle"
-                  aria-hidden="true"
-                >
-                  <canvas
-                    ref="lensCanvas"
-                    class="size-full"
-                  />
-                </div>
               </div>
             </div>
           </PlatePanel>
         </div>
 
-        <div class="mt-1 flex items-center justify-between gap-3">
+        <div class="mt-1 flex items-center justify-end gap-1">
           <button
-            v-if="source && photoUrl"
             type="button"
-            role="switch"
-            class="pressable -ml-2 flex items-center gap-2 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] hover:bg-room-800 disabled:opacity-45"
-            :class="lensOn ? 'text-lamp-300' : 'text-steel-200'"
-            :aria-checked="lensOn"
-            :disabled="!lensAvailable"
-            @click="toggleLens"
+            class="pressable shrink-0 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
+            @click="emit('editClues')"
           >
-            <span
-              class="relative h-4 w-[30px] rounded-full ring-1 ring-inset"
-              :class="lensOn ? 'bg-lamp-400 ring-lamp-400' : 'bg-room-700 ring-steel-600'"
-              aria-hidden="true"
-            >
-              <span
-                class="absolute left-0.5 top-0.5 size-3 rounded-full motion-safe:transition-transform motion-safe:duration-150"
-                :class="lensOn ? 'translate-x-3.5 bg-ink-900' : 'bg-steel-300'"
-              />
-            </span>
-            <MagnifyingGlassIcon
-              class="size-4"
-              aria-hidden="true"
-            />
-            Lens
+            Fix clues
           </button>
           <button
             type="button"
-            class="pressable -mr-2 ml-auto shrink-0 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
+            class="pressable -mr-2 shrink-0 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
             @click="emit('edit')"
           >
             Fix grid
@@ -640,6 +563,7 @@ function handleClearDialogClose() {
       <section
         :id="clueId"
         class="solve-clue clue-bar border border-room-700 bg-room-850 lg:px-3.5 lg:pb-3 lg:pt-2"
+        :class="{ 'has-clue-lens': hasClueLensControl }"
         aria-live="polite"
         aria-atomic="true"
       >
@@ -663,6 +587,24 @@ function handleClearDialogClose() {
             class="tabular ml-auto text-steel-400"
           >{{ cluePosition.index }} of {{ cluePosition.total }}</span>
         </div>
+        <button
+          v-if="hasClueLensControl"
+          type="button"
+          class="clue-lens pressable flex items-center justify-center hover:bg-room-800 disabled:opacity-40 lg:size-8 lg:rounded-sm lg:border"
+          :class="clueLensOn
+            ? 'bg-room-800 text-lamp-300 lg:border-lamp-500/60'
+            : 'text-steel-300 lg:border-room-700'"
+          aria-label="Compare clue with photo"
+          :aria-pressed="clueLensOn"
+          :disabled="!photo || (!clueLensOn && !!selectedCell && !currentClueSource)"
+          @mousedown.prevent
+          @click="toggleClueLens"
+        >
+          <MagnifyingGlassIcon
+            class="size-4"
+            aria-hidden="true"
+          />
+        </button>
         <button
           type="button"
           class="clue-prev pressable flex items-center justify-center text-steel-300 hover:bg-room-800 disabled:opacity-40 lg:size-8 lg:rounded-sm lg:border lg:border-room-700"
@@ -707,6 +649,12 @@ function handleClearDialogClose() {
             Select a cell to see its clue.
           </template>
         </p>
+        <CluePhoto
+          v-if="clueLensOn && photo && currentClueSource"
+          class="clue-photo mx-2 mb-2 lg:mx-0 lg:mb-0 lg:mt-2"
+          :photo="photo"
+          :clue="currentClueSource"
+        />
       </section>
 
       <SolveKeypad
@@ -794,7 +742,7 @@ function handleClearDialogClose() {
           <li>Tap a cell to select it. Tap it again to switch between across and down.</li>
           <li>Type to fill in answers. Arrow keys move, and Space switches direction.</li>
           <li>Tab or Enter goes to the next clue, and Shift+Tab to the previous one. Backspace erases, and Delete clears a cell.</li>
-          <li>A red outline on a cell, or a red dot by a clue, means the scan may have misread it. Turn on the lens to compare with your photo.</li>
+          <li>A red outline on a cell, or a red dot by a clue, means the scan may have misread it. Use Fix grid to check cells against your photo, or the clue lens to compare a clue.</li>
         </ul>
       </details>
     </div>
@@ -880,32 +828,5 @@ function handleClearDialogClose() {
   /* Sized against the board, not the root font size: a cell is a fixed lattice unit, so a
      number that grows with the page would overflow it. */
   font-size: min(max(8px, calc(100cqi / var(--cols) * 0.26)), calc(100cqi / var(--cols) * 0.6));
-}
-
-.loupe {
-  width: 8.5rem;
-  height: 8.5rem;
-  margin-left: -4.25rem;
-  margin-top: -4.25rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--color-plate-50);
-  box-shadow:
-    0 0 0 2px var(--color-lamp-400),
-    0 0 0 8px rgb(230 169 79 / 0.12),
-    0 14px 30px -14px rgb(4 8 10 / 0.9);
-}
-
-/* Frames the cell inside the lens, at the lens's 2.4-cell width. */
-.loupe::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(100% / 2.4);
-  height: calc(100% / 2.4);
-  translate: -50% -50%;
-  border: 1px solid rgb(207 143 54 / 0.8);
-  border-radius: 1px;
 }
 </style>

@@ -23,6 +23,8 @@ export interface ClueSheet {
   partitions: Partial<Record<Partition, Rect[]>>
   /** Where the grid sits on the warped page, when there is one. */
   grid?: Rect
+  /** Homography mapping rectified page pixels back to the decoded source image. */
+  sourceFromTarget: Mat3
 }
 
 const MAX_SIZE = 4000
@@ -35,18 +37,18 @@ const MIN_WIDTH = 2000
  */
 export function prepareClueSheet(gray: GrayImage, grid: DetectedGrid | null): ClueSheet {
   if (!grid) {
-    const image = upscale(gray)
-    return { image, partitions: { page: [{ left: 0, top: 0, width: image.width, height: image.height }] } }
+    const { image, sourceFromTarget } = upscale(gray)
+    return { image, partitions: { page: [{ left: 0, top: 0, width: image.width, height: image.height }] }, sourceFromTarget }
   }
-  const { image, gridRect, grid: placed } = rectify(gray, grid)
-  return { image, partitions: partitionsAround(image.width, image.height, gridRect), grid: placed }
+  const { image, gridRect, grid: placed, sourceFromTarget } = rectify(gray, grid)
+  return { image, partitions: partitionsAround(image.width, image.height, gridRect), grid: placed, sourceFromTarget }
 }
 
-function upscale(gray: GrayImage): GrayImage {
+function upscale(gray: GrayImage) {
   const s = Math.max(1, MIN_WIDTH / gray.width)
-  if (s === 1) return gray
   const sourceFromTarget: Mat3 = [1 / s, 0, 0, 0, 1 / s, 0, 0, 0, 1]
-  return warpPerspective(gray, sourceFromTarget, Math.round(gray.width * s), Math.round(gray.height * s))
+  if (s === 1) return { image: gray, sourceFromTarget }
+  return { image: warpPerspective(gray, sourceFromTarget, Math.round(gray.width * s), Math.round(gray.height * s)), sourceFromTarget }
 }
 
 function rectify(gray: GrayImage, grid: DetectedGrid) {
@@ -80,14 +82,15 @@ function rectify(gray: GrayImage, grid: DetectedGrid) {
   ]
   const W = Math.round((x1 - x0) * s)
   const H = Math.round((y1 - y0) * s)
-  const image = warpPerspective(gray, invert(targetFromSource)!, W, H, 255)
+  const sourceFromTarget = invert(targetFromSource)!
+  const image = warpPerspective(gray, sourceFromTarget, W, H, 255)
 
   const pad = 0.1 * (w / grid.cols) * s
   const gridRect = { x0: -x0 * s - pad, y0: -y0 * s - pad, x1: (w - x0) * s + pad, y1: (h - y0) * s + pad }
   for (let y = Math.max(0, Math.round(gridRect.y0)); y < Math.min(H, Math.round(gridRect.y1)); y++) {
     image.data.fill(255, y * W + Math.max(0, Math.round(gridRect.x0)), y * W + Math.min(W, Math.round(gridRect.x1)))
   }
-  return { image, gridRect, grid: { left: -x0 * s, top: -y0 * s, width: w * s, height: h * s } }
+  return { image, gridRect, grid: { left: -x0 * s, top: -y0 * s, width: w * s, height: h * s }, sourceFromTarget }
 }
 
 function partitionsAround(W: number, H: number, g: { x0: number, y0: number, x1: number, y1: number }): ClueSheet['partitions'] {

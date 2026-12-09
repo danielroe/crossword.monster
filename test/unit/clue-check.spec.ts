@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Clue } from '#shared/types/grid'
-import { recheckClues } from '../../app/utils/clue-check'
+import { recheckClues, reconcileClues } from '../../app/utils/clue-check'
 import { assignCellNumbers } from '../../app/utils/grid-utils'
 
 function createGrid(pattern: string[]) {
@@ -29,5 +29,36 @@ describe('recheckClues', () => {
       { number: 1, direction: 'down', text: 'Fine' },
     ]
     expect(recheckClues(createGrid(['...', '...']), clues).map(clue => !!clue.uncertain)).toEqual([true, false])
+  })
+})
+
+describe('reconcileClues', () => {
+  it('should claim matching unclaimed clues and move orphaned clues to unclaimed', () => {
+    const grid = createGrid(['...', '.#.', '...'])
+    const clues: Clue[] = [
+      { number: 1, direction: 'across', text: 'Top row (3)' },
+      { number: 9, direction: 'across', text: 'Vanished slot (5)', uncertain: true },
+    ]
+    const unclaimed: Clue[] = [
+      { number: 3, direction: 'across', text: 'Bottom row (3)' },
+      { number: 12, direction: 'down', text: 'Still nowhere (4)' },
+    ]
+
+    const result = reconcileClues(grid, clues, unclaimed)
+    expect(result.clues).toEqual([
+      { number: 1, direction: 'across', text: 'Top row (3)' },
+      { number: 3, direction: 'across', text: 'Bottom row (3)' },
+    ])
+    expect(result.unclaimed).toEqual([
+      { number: 9, direction: 'across', text: 'Vanished slot (5)' },
+      { number: 12, direction: 'down', text: 'Still nowhere (4)' },
+    ])
+  })
+
+  it('should flag reclaimed clues whose enumeration does not fit the slot', () => {
+    const grid = createGrid(['...', '.#.', '...'])
+    const result = reconcileClues(grid, [], [{ number: 3, direction: 'across', text: 'Too long (5)' }])
+    expect(result.clues).toEqual([{ number: 3, direction: 'across', text: 'Too long (5)', uncertain: true }])
+    expect(result.unclaimed).toEqual([])
   })
 })

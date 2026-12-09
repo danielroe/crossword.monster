@@ -339,17 +339,65 @@ describe('CrosswordGrid', () => {
     },
   )
 
-  it('offers the lens as a switch only when the scan photo is present', async () => {
+  it('does not show a grid lens switch in solve mode and hides the clue lens without clue regions', async () => {
     const source: ScanSource = { corners: [[0, 0], [1, 0], [1, 1], [0, 1]], rows: 3, cols: 3 }
     const shared = await mountGrid(defaultPattern, { source })
     expect(shared.wrapper.find('[role="switch"]').exists()).toBe(false)
+    expect(shared.wrapper.find('button[aria-label="Compare clue with photo"]').exists()).toBe(false)
     shared.wrapper.unmount()
 
     const scanned = await mountGrid(defaultPattern, { source, photoUrl: 'blob:photo' })
-    const lens = scanned.wrapper.get('[role="switch"]')
-    expect(lens.text()).toBe('Lens')
-    expect(lens.attributes('aria-checked')).toBe('false')
+    expect(scanned.wrapper.find('[role="switch"]').exists()).toBe(false)
+    expect(scanned.wrapper.find('button[aria-label="Compare clue with photo"]').exists()).toBe(false)
     scanned.wrapper.unmount()
+  })
+
+  it('toggles the clue lens when clue photo regions are present', async () => {
+    const originalImage = window.Image
+    class InstantImage {
+      naturalWidth = 1000
+      naturalHeight = 1000
+      private listeners: (() => void)[] = []
+      addEventListener(type: string, listener: () => void) {
+        if (type === 'load') this.listeners.push(listener)
+      }
+
+      set src(_value: string) {
+        for (const listener of this.listeners) listener()
+      }
+    }
+    vi.stubGlobal('Image', InstantImage)
+    try {
+      const source: ScanSource = {
+        corners: [[0, 0], [1, 0], [1, 1], [0, 1]],
+        rows: 3,
+        cols: 3,
+        clues: {
+          '1-across': { corners: [[0.1, 0.7], [0.5, 0.7], [0.5, 0.76], [0.1, 0.76]], aspect: 6.5 },
+        },
+      }
+      const { wrapper, input } = await mountGrid(defaultPattern, { source, photoUrl: 'blob:photo' })
+      const button = wrapper.get('button[aria-label="Compare clue with photo"]')
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(wrapper.find('canvas[aria-label="Photographed clue"]').exists()).toBe(false)
+
+      await button.trigger('click')
+      expect(button.attributes('aria-pressed')).toBe('true')
+      expect(wrapper.find('canvas[aria-label="Photographed clue"]').exists()).toBe(true)
+
+      pressKey(input, 'Tab')
+      await nextTick()
+      expect(wrapper.find('canvas[aria-label="Photographed clue"]').exists()).toBe(false)
+      expect(button.attributes('disabled')).toBeUndefined()
+
+      await button.trigger('click')
+      expect(button.attributes('aria-pressed')).toBe('false')
+      expect(button.attributes('disabled')).toBeDefined()
+      wrapper.unmount()
+    }
+    finally {
+      vi.stubGlobal('Image', originalImage)
+    }
   })
 
   it('keeps the system keyboard and shows no keypad without a touch screen', async () => {

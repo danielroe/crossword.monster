@@ -1,9 +1,14 @@
 <script setup lang="ts">
-import { ArrowPathIcon, ClockIcon, DocumentDuplicateIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ClockIcon, DocumentDuplicateIcon, SquaresPlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { useClipboard, useObjectUrl } from '@vueuse/core'
 import { toast, Toaster } from 'vue-sonner'
-import type { Crossword, Grid } from '#shared/types/grid'
+import type { Clue, ClueSource, Crossword, Grid, ScanSource } from '#shared/types/grid'
+import { recheckClues, reconcileClues } from '~/utils/clue-check'
+import type { GridResize } from '~/utils/lens-transform'
+import { adjustScanSource } from '~/utils/lens-transform'
 import type { PuzzleHistoryEntry } from '~/utils/puzzle-history'
+import type { StoredScan } from '~/utils/scan-storage'
+import { deleteScan, loadScan, replaceScan, saveScan } from '~/utils/scan-storage'
 
 const route = useRoute()
 
@@ -11,8 +16,10 @@ const uploadedImage = shallowRef<Blob | null>(null)
 const crossword = ref<Crossword | null>(null)
 const processingError = ref<string | null>(null)
 const shareLink = ref('')
-const editing = ref(false)
+const editor = ref<'grid' | 'clues' | null>(null)
 const skipPlateIn = ref(false)
+let scanLoadToken = 0
+let pendingScanRestore: { key: string, promise: Promise<StoredScan | null> } | null = null
 
 onPrehydrate(() => {
   try {
@@ -68,10 +75,50 @@ useSeoMeta({
 
 async function focusHeading() {
   await nextTick()
-  heading.value?.focus()
+  heading.value?.focus({ preventScroll: true })
+}
+
+async function restoreScan(key: string) {
+  const token = ++scanLoadToken
+  const promise = loadScan(key)
+  pendingScanRestore = { key, promise }
+  const stored = await promise
+  if (pendingScanRestore?.promise === promise) pendingScanRestore = null
+  if (!stored || token !== scanLoadToken || crosswordKey.value !== key || !crossword.value) return
+  uploadedImage.value = stored.image
+  crossword.value = {
+    ...crossword.value,
+    source: stored.source,
+    ...(stored.source.unclaimed?.length ? { unclaimed: stored.source.unclaimed } : {}),
+  }
+}
+
+function carryPendingScan(previousKey: string, nextKey: string, transform: (source: ScanSource) => ScanSource) {
+  const pending = pendingScanRestore
+  if (!pending || pending.key !== previousKey) return
+  const token = ++scanLoadToken
+  const promise = pending.promise.then(async (stored) => {
+    if (!stored) return null
+    const nextSource = transform(stored.source)
+    await replaceScan(previousKey, nextKey, nextSource, stored.image)
+    return { image: stored.image, source: nextSource }
+  })
+  pendingScanRestore = { key: nextKey, promise }
+  void promise.then((moved) => {
+    if (pendingScanRestore?.promise === promise) pendingScanRestore = null
+    if (!moved || token !== scanLoadToken || crosswordKey.value !== nextKey || !crossword.value) return
+    uploadedImage.value = moved.image
+    crossword.value = {
+      ...crossword.value,
+      source: moved.source,
+      ...(moved.source.unclaimed?.length ? { unclaimed: moved.source.unclaimed } : {}),
+    }
+  })
 }
 
 function handleImageUpload(image: Blob) {
+  scanLoadToken++
+  pendingScanRestore = null
   uploadedImage.value = image
   crossword.value = null
   processingError.value = null
@@ -80,9 +127,13 @@ function handleImageUpload(image: Blob) {
 
 function handleProcessed(result: Crossword) {
   if (!uploadedImage.value) return
+  scanLoadToken++
+  pendingScanRestore = null
   skipPlateIn.value = false
   crossword.value = result
   processingError.value = null
+  const key = encodeCrosswordData(result.grid, result.clues)
+  if (result.source) void saveScan(key, uploadedImage.value, result.source)
   updateUrlWithShareData(result.grid, result.clues)
   trackEvent({ name: 'puzzle scanned', data: { size: `${result.grid.length}x${result.grid[0]?.length ?? 0}`, clues: result.clues.length } })
   recordPuzzleInHistory(result.grid, result.clues)
@@ -96,20 +147,44 @@ function handleProcessingError(error: string) {
 }
 
 function clearState() {
+  scanLoadToken++
+  pendingScanRestore = null
   uploadedImage.value = null
   crossword.value = null
   processingError.value = null
-  editing.value = false
+  editor.value = null
   skipPlateIn.value = false
 }
 
-function saveGrid(grid: Grid) {
+function startEditing(mode: 'grid' | 'clues') {
+  skipPlateIn.value = true
+  editor.value = mode
+}
+
+function withUnclaimed(source: ScanSource | null | undefined, unclaimed: Clue[], clueSources?: Record<string, ClueSource>): ScanSource | null | undefined {
+  if (!source) return source
+  const { unclaimed: _, clues: _c, ...rest } = source
+  const nextClues = clueSources === undefined ? source.clues : clueSources
+  return {
+    ...rest,
+    ...(nextClues ? { clues: nextClues } : {}),
+    ...(unclaimed.length ? { unclaimed } : {}),
+  }
+}
+
+function saveGrid(grid: Grid, resize?: GridResize) {
   const current = crossword.value
   if (!current) return
 
-  const clues = recheckClues(grid, current.clues)
+  const previousKey = encodeCrosswordData(current.grid, current.clues)
+  const { clues, unclaimed } = reconcileClues(grid, current.clues, current.unclaimed ?? current.source?.unclaimed)
+  const nextKey = encodeCrosswordData(grid, clues)
+  const adjusted = current.source && resize ? adjustScanSource(current.source, resize) : current.source
+  const source = withUnclaimed(adjusted, unclaimed)
   saveGridProgress(grid, clues)
-  crossword.value = { ...current, grid, clues }
+  crossword.value = { ...current, grid, clues, unclaimed, source }
+  if (source) void replaceScan(previousKey, nextKey, source, uploadedImage.value)
+  else carryPendingScan(previousKey, nextKey, pendingSource => withUnclaimed(resize ? adjustScanSource(pendingSource, resize) : pendingSource, unclaimed)!)
   updateUrlWithShareData(grid, clues)
   trackEvent({ name: 'grid edited' })
   replacePuzzleInHistory(current, { grid, clues })
@@ -117,8 +192,28 @@ function saveGrid(grid: Grid) {
   stopEditing()
 }
 
+function saveClues(clues: Clue[], unclaimed: Clue[], clueSources?: Record<string, ClueSource>) {
+  const current = crossword.value
+  if (!current) return
+
+  const previousKey = encodeCrosswordData(current.grid, current.clues)
+  const checked = recheckClues(current.grid, clues)
+  const nextKey = encodeCrosswordData(current.grid, checked)
+  const source = withUnclaimed(current.source, unclaimed, clueSources)
+  saveGridProgress(current.grid, checked)
+  crossword.value = { ...current, clues: checked, unclaimed, source }
+  if (source) void replaceScan(previousKey, nextKey, source, uploadedImage.value)
+  else carryPendingScan(previousKey, nextKey, pendingSource => withUnclaimed(pendingSource, unclaimed, clueSources)!)
+  updateUrlWithShareData(current.grid, checked)
+  trackEvent({ name: 'clues edited' })
+  replacePuzzleInHistory(current, { grid: current.grid, clues: checked })
+  refreshHistory()
+  stopEditing()
+}
+
 function stopEditing() {
-  editing.value = false
+  skipPlateIn.value = true
+  editor.value = null
   focusHeading()
 }
 
@@ -134,8 +229,9 @@ function loadFromHash(hash: string) {
   if (!shared) return
   uploadedImage.value = null
   processingError.value = null
-  editing.value = false
+  editor.value = null
   crossword.value = shared
+  void restoreScan(encodeCrosswordData(shared.grid, shared.clues))
   trackEvent({ name: 'shared puzzle opened' })
   recordPuzzleInHistory(shared.grid, shared.clues)
   refreshHistory()
@@ -182,6 +278,7 @@ function openHistoryEntry(entry: PuzzleHistoryEntry) {
 
 function forgetHistoryEntry(entry: PuzzleHistoryEntry) {
   forgetPuzzle(entry.data)
+  void deleteScan(entry.data)
   refreshHistory()
 }
 
@@ -257,7 +354,7 @@ async function copyShareLink() {
             class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
             @click="resetApp"
           >
-            <ArrowPathIcon class="size-3.5" />
+            <SquaresPlusIcon class="size-3.5" />
             <span class="sr-only sm:not-sr-only">New puzzle</span>
           </button>
         </div>
@@ -391,9 +488,21 @@ async function copyShareLink() {
         </h1>
 
         <GridEditor
-          v-if="editing"
+          v-if="editor === 'grid'"
           :grid="crossword.grid"
+          :photo-url="photoUrl"
+          :source="crossword.source"
           @save="saveGrid"
+          @cancel="stopEditing"
+        />
+        <ClueEditor
+          v-else-if="editor === 'clues'"
+          :grid="crossword.grid"
+          :clues="crossword.clues"
+          :unclaimed="crossword.unclaimed"
+          :photo-url="photoUrl"
+          :source="crossword.source"
+          @save="saveClues"
           @cancel="stopEditing"
         />
         <CrosswordGrid
@@ -405,7 +514,8 @@ async function copyShareLink() {
           :source="crossword.source"
           :animate="!skipPlateIn"
           @share="shareCrossword"
-          @edit="editing = true"
+          @edit="startEditing('grid')"
+          @edit-clues="startEditing('clues')"
         />
       </section>
     </main>

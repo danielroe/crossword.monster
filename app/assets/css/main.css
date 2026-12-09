@@ -203,8 +203,20 @@
     grid-template-areas: 'prev text next';
   }
 
+  .clue-bar.has-clue-lens {
+    grid-template-columns: 2.5rem minmax(0, 1fr) 2.25rem 2.5rem;
+    grid-template-rows: 4.5rem auto;
+    grid-template-areas:
+      'prev text lens next'
+      'photo photo photo photo';
+  }
+
   .clue-head {
     grid-area: head;
+  }
+
+  .clue-lens {
+    grid-area: lens;
   }
 
   .clue-prev {
@@ -213,6 +225,10 @@
 
   .clue-next {
     grid-area: next;
+  }
+
+  .clue-photo {
+    grid-area: photo;
   }
 
   .clue-text {
@@ -272,6 +288,12 @@
     .has-keypad .solve-clue {
       grid-area: clue;
       align-self: end;
+      overflow-y: auto;
+      max-height: 100%;
+    }
+
+    .has-keypad:not(:has(.solve-keys)) .solve-clue {
+      align-self: start;
     }
 
     .has-keypad .solve-keys {
@@ -338,6 +360,15 @@
         'head prev next'
         'text text text';
       column-gap: 0.25rem;
+    }
+
+    .clue-bar.has-clue-lens {
+      grid-template-columns: minmax(0, 1fr) auto auto auto;
+      grid-template-rows: auto auto auto;
+      grid-template-areas:
+        'head lens prev next'
+        'text text text text'
+        'photo photo photo photo';
     }
 
     .clue-text {
