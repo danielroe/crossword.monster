@@ -42,11 +42,11 @@ const { copy } = useClipboard({ legacy: true })
 
 useSeoMeta({
   title: () => ({
-    upload: 'crossword.monster | Scan, Solve, Share',
+    upload: 'crossword.monster',
     process: 'Scanning | crossword.monster',
     solve: 'Solve the puzzle | crossword.monster',
   })[step.value],
-  description: 'Take a photo of a printed crossword and solve it on your phone. The photo is read on your device and never uploaded.',
+  description: 'Take a photo of a printed crossword and solve it on your phone. Everything stays on your device.',
   ogTitle: 'crossword.monster | Scan, Solve, Share',
   ogDescription: 'Take a photo of a printed crossword and solve it on your phone.',
   ogImage: 'https://crossword.monster/og.png',
@@ -402,16 +402,16 @@ async function copyShareLink() {
         <span>the friendly puzzle scanner</span>
         <span aria-hidden="true">·</span>
         <span>
-          made by <a
+          <a
+            class="text-steel-400 underline decoration-steel-600 underline-offset-2 hover:text-plate-100 hover:decoration-lamp-400"
+            href="https://github.com/danielroe/crossword.monster"
+          >made</a>
+          with ❤️ by
+          <a
             class="text-steel-400 underline decoration-steel-600 underline-offset-2 hover:text-plate-100 hover:decoration-lamp-400"
             href="https://roe.dev"
-          >daniel roe</a>
+          >me</a>
         </span>
-        <span aria-hidden="true">·</span>
-        <a
-          class="text-steel-400 underline decoration-steel-600 underline-offset-2 hover:text-plate-100 hover:decoration-lamp-400"
-          href="https://github.com/danielroe/crossword.monster"
-        >source</a>
       </p>
     </footer>
 
