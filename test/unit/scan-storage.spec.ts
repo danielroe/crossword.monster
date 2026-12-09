@@ -302,6 +302,26 @@ describe('createScanStorage', () => {
     expect(metas.get('b')).toMatchObject({ size: 200, compact: true, updatedAt: 999 })
   })
 
+  it('should try compacting the incoming photo before evicting stored scans on quota error', async () => {
+    const { backend, metas } = createMemoryBackend({ quotaBytes: 1000 })
+    let clock = 100
+    const storage = createScanStorage({
+      backend,
+      softBudgetBytes: 5000,
+      hardBudgetBytes: 6000,
+      reencode: async blob => blob.size > 1000 ? blobOf(150, 'c') : blob,
+      now: () => ++clock,
+    })
+
+    await storage.saveScan('old', blobOf(800, 'a'), sampleSource)
+    await storage.flushMaintenance()
+    await storage.saveScan('incoming', blobOf(1200, 'b'), sampleSource)
+    await storage.flushMaintenance()
+
+    expect(metas.get('old')).toMatchObject({ size: 800, compact: true })
+    expect(metas.get('incoming')).toMatchObject({ size: 150, compact: true })
+  })
+
   it('should evict an older scan when browser quota is below the soft budget', async () => {
     const { backend } = createMemoryBackend({ quotaBytes: 1000 })
     let clock = 100
@@ -319,6 +339,27 @@ describe('createScanStorage', () => {
     await storage.flushMaintenance()
 
     expect(await storage.loadScan('new')).not.toBeNull()
+  })
+
+  it('should handle listMeta errors during quota recovery without rejecting', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      const { backend } = createMemoryBackend({ quotaBytes: 100 })
+      const failingBackend: ScanBackend = {
+        ...backend,
+        async listMeta() {
+          throw new Error('IndexedDB unavailable')
+        },
+      }
+      const storage = createScanStorage({
+        backend: failingBackend,
+        reencode: async blob => blob,
+      })
+      await expect(storage.saveScan('a', blobOf(500), sampleSource)).resolves.toBeUndefined()
+    }
+    finally {
+      errorSpy.mockRestore()
+    }
   })
 
   it('should protect a scan saved again while compaction is pending', async () => {

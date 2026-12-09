@@ -386,34 +386,49 @@ export function createScanStorage(options: ScanStorageOptions = {}) {
           console.error('Failed to save scanned photo:', retryError)
           return
         }
-        let stored = false
-        const older = (await store.listMeta())
-          .filter(entry => entry.key !== key)
-          .sort((a, b) => a.updatedAt - b.updatedAt)
-        for (const entry of older) {
-          try {
-            await store.remove([entry.key])
-            await store.put(meta, image)
-            stored = true
-            break
-          }
-          catch (evictError) {
-            if (!isQuotaError(evictError)) {
-              console.error('Failed to save scanned photo:', evictError)
+        try {
+          let candidateMeta = meta
+          let candidateImage = image
+          const smaller = await reencode(image)
+          if (smaller && smaller.size < image.size) {
+            candidateMeta = { ...meta, size: smaller.size, compact: true }
+            candidateImage = smaller
+            try {
+              await store.put(candidateMeta, candidateImage)
+              void enqueueMaintenance(key, false)
               return
             }
+            catch (compactError) {
+              if (!isQuotaError(compactError)) {
+                console.error('Failed to save compacted photo:', compactError)
+                return
+              }
+            }
           }
+
+          const older = (await store.listMeta())
+            .filter(entry => entry.key !== key)
+            .sort((a, b) => a.updatedAt - b.updatedAt)
+          let stored = false
+          for (const entry of older) {
+            try {
+              await store.remove([entry.key])
+              await store.put(candidateMeta, candidateImage)
+              stored = true
+              break
+            }
+            catch (evictError) {
+              if (!isQuotaError(evictError)) {
+                console.error('Failed to save scanned photo:', evictError)
+                return
+              }
+            }
+          }
+          if (!stored) return
         }
-        if (!stored) {
-          const smaller = await reencode(image)
-          if (!smaller || smaller.size >= image.size) return
-          try {
-            await store.put({ ...meta, size: smaller.size, compact: true }, smaller)
-          }
-          catch (compactError) {
-            console.error('Failed to save compacted photo:', compactError)
-            return
-          }
+        catch (recoveryError) {
+          console.error('Failed to save scanned photo:', recoveryError)
+          return
         }
       }
     }
