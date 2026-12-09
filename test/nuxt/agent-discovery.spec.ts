@@ -77,7 +77,7 @@ describe('agent discovery assets', () => {
     const skill = await readFile(resolve(publicDir, 'skills/crossword-url/SKILL.md'), 'utf-8')
     expect(skill).toMatch(/^---\nname: crossword-url\ndescription: .+\n---/)
 
-    const match = skill.match(/https:\/\/crossword\.monster\/(#[A-Za-z0-9+/=]+)/)
+    const match = skill.match(/https:\/\/crossword\.monster\/(#[A-Za-z0-9_-]+)/)
     expect(match).not.toBeNull()
 
     const decoded = getShareDataFromUrl(match![1]!)

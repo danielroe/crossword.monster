@@ -2,12 +2,13 @@ import type { Page } from '@playwright/test'
 import { expect, test } from '@nuxt/test-utils/playwright'
 
 // 5x5 grid with a black cross, and a 7x7 grid with a black cross.
-const firstPuzzle = 'W1siSVFCQ0EiLDVdLFsxLCJOYXJyb3cgb3BlbmluZyAoMykiLCJkIl0sWzIsIk5vdCBidXN5ICg1KSIsImEiXSxbMywiV2FnZXIgKDMpIiwiYSJdLFs0LCJIb2xkIG9uIHRvICg0KSIsImQiXV0='
-const secondPuzzle = 'W1siRUNBQUFBSUVBIiw3XSxbMSwiQ3Jvc3N3b3JkIGFuaW1hbCAoMykiLCJkIl0sWzIsIkJhbmsgdmF1bHQgKDUpIiwiYSJdLFszLCJDb2ZmZWUgdmVzc2VsICgzKSIsImEiXSxbNCwiRXZlbmluZyBtZWFsICg2KSIsImEiXV0='
+const firstPuzzle = 'MLygIQBCQdbzSywqyi9XyC9IzcvMS1fQMNZkYPDLL1FIKi2uVNAwBfLCE9NTiyASHvk5KQr5eQol-QoaJpoA'
+const secondPuzzle = 'MPzYECAAAAIEQdRzLsovLi7PL0pRSMzLzE3MUdAw1mRgcErMy1YoSyzNKVHQMAXynfPT0lJTFcpSi4tToUpcy1LzMvPSFXJTQZrMNAE'
 
 async function fillFirstWord(page: Page) {
-  await page.locator('.board').click({ position: { x: 8, y: 8 } })
+  await page.getByRole('textbox').focus()
   await page.keyboard.type('CAT')
+  await expect.poll(async () => (await page.locator('.board .cell-letter').allInnerTexts()).filter(Boolean).join('')).toBe('CAT')
 }
 
 test('reopens a puzzle from history with its answers', async ({ page }) => {
@@ -24,8 +25,13 @@ test('reopens a puzzle from history with its answers', async ({ page }) => {
   const dialog = page.getByRole('dialog', { name: 'Recent puzzles' })
   await expect(dialog.getByRole('listitem')).toHaveCount(2)
 
+  const savedLink = await page.evaluate((other) => {
+    const entries = JSON.parse(localStorage.getItem('puzzle_history') ?? '[]') as { data: string }[]
+    return entries.map(entry => entry.data).find(data => data !== other) ?? ''
+  }, secondPuzzle)
+
   await dialog.getByRole('button', { name: /^5 × 5/ }).click()
-  await expect(page).toHaveURL(new RegExp(`#${firstPuzzle}$`))
+  await expect(page).toHaveURL(new RegExp(`#${savedLink}$`))
 
   const letters = (await page.locator('.board .cell-letter').allInnerTexts()).filter(Boolean)
   expect(letters).toEqual(expect.arrayContaining(['C', 'A', 'T']))

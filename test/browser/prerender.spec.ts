@@ -8,7 +8,7 @@ import { expect, test } from '@playwright/test'
 
 const execFileAsync = promisify(execFile)
 
-const samplePuzzleHash = '#W1siQ0EiLDNdLFsxLCJGZWxpbmUgcGV0ICgzKSIsImEiXSxbMSwiUm9hZCB2ZWhpY2xlICgzKSIsImQiXSxbMiwiVW5pdCBvZiB3ZWlnaHQgKDMpIiwiZCJdLFszLCJNb3ZlIHF1aWNrbHkgb24gZm9vdCAoMykiLCJhIl1d'
+const samplePuzzleHash = '#OHzECABzS83JzEtVKEgtUdAw1mRgCMpPTFEoS83ITM5JhYiE5mWWKOSnKZSnZqZnQFX55pelKhSWZiZn51Qq5OcppOXng2UA'
 
 const mimeTypes: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',

@@ -206,6 +206,9 @@ importers:
       '@vueuse/core':
         specifier: ^15.1.0
         version: 15.1.0(vue@3.5.47(typescript@6.0.3))
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       nuxt:
         specifier: npm:nuxt-nightly@^5.0.0-2612091253-773e8c9
         version: nuxt-nightly@5.0.0-2612091253-773e8c9(8a789202e181913a9447a2038983477b)
@@ -2467,6 +2470,9 @@ packages:
 
   fetchdts@0.2.2:
     resolution: {integrity: sha512-K1uYQ9JMv2/r7gCMC+J8uX1YfRqakhgq0/38nvlDNgJf0DUif/Qhu+Za8j+cH2JMauziN0YO2QfcoVvSdfzgzQ==}
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   file-entry-cache@11.1.5:
     resolution: {integrity: sha512-+PFTHITI08JIGhnNpGNI8T8inUpgZfk3GNEqfT9R2zZV2iFXg3CvqzSl/uEhs7TSGujYRELEANyDvS8Fj7+S7Q==}
@@ -6402,6 +6408,8 @@ snapshots:
       hookified: 1.15.1
 
   flatted@3.6.1: {}
+
+  fflate@0.8.4: {}
 
   flru@1.0.2: {}
 

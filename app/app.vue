@@ -22,13 +22,11 @@ let scanLoadToken = 0
 let pendingScanRestore: { key: string, promise: Promise<StoredScan | null> } | null = null
 
 onPrehydrate(() => {
-  try {
-    if (location.hash.length > 1 && atob(location.hash.slice(1)).startsWith('[[')) {
-      document.documentElement.classList.add('puzzle-loading')
-    }
-  }
-  catch {
-    return
+  // Puzzle links begin with a character from the payload's version field, `I` to `P`. Anything else,
+  // such as `#main`, is a page anchor.
+  const first = location.hash[1]
+  if (first && first >= 'I' && first <= 'P') {
+    document.documentElement.classList.add('puzzle-loading')
   }
 })
 

@@ -2,7 +2,7 @@
 
 > Scan, solve, and share printed crosswords on your phone. Everything runs in the browser with no account and no uploads.
 
-crossword.monster turns a photo or screenshot of a printed crossword into an interactive grid. Grid detection runs in a Web Worker, clues are read on-device with Tesseract.js and checked against SCOWL word lists, and puzzles can be shared as self-contained URLs whose state is encoded in the URL fragment (`#<base64>`).
+crossword.monster turns a photo or screenshot of a printed crossword into an interactive grid. Grid detection runs in a Web Worker, clues are read on-device with Tesseract.js and checked against SCOWL word lists, and puzzles can be shared as self-contained URLs whose state is encoded in the URL fragment (`#<payload>`).
 
 ## Resources
 

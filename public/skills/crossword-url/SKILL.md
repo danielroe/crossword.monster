@@ -5,49 +5,64 @@ description: Encode a crossword grid and clues into a playable crossword.monster
 
 # Crossword URL encoding
 
-crossword.monster loads shared puzzles directly from the URL fragment (`https://crossword.monster/#<base64>`). No server call or account is required, and solver answers are never included in the URL.
+crossword.monster loads shared puzzles directly from the URL fragment (`https://crossword.monster/#<payload>`). No server call or account is required, and solver answers are never included in the URL.
 
-## Payload format
+The payload is the fragment without the leading `#`, encoded as base64url (alphabet `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_`) with no padding, over a bit stream read most significant bit first. The version field puts the first character in `I` to `P`, which also tells a puzzle link apart from a page anchor such as `#main`.
 
-The URL fragment (without the leading `#`) is standard base64 over a UTF-8 JSON array:
+## Layout
 
-```json
-[[pattern, rows, cols?], [number, text, direction], ...]
-```
+| Field | Bits | Meaning |
+| --- | --- | --- |
+| version | 3 | `001` |
+| flags | 2 | bit 1 set means the clue texts are raw deflate, bit 0 set means the clue list is every slot of the grid in order |
+| rows | 6 | row count, `0` for an empty grid |
+| square | 1 | set when the grid is square |
+| cols | 6 | column count, present only when not square |
+| body | uint | byte count of the grid, clue and text sections together |
+| padding | to the next byte boundary | zeros |
+| grid | `rows * cols` | row-major, `1` for a black cell and `0` for a white one |
+| count | uint | number of clues, present only when flags bit 0 is clear |
+| clues | see below | per clue: number step and direction, only when flags bit 0 is clear |
+| padding | to the next byte boundary | zeros |
+| texts | | every clue's UTF-8 text in clue order, separated by two zero bytes |
 
-- `pattern`: Bit-packed grid string using the URL-safe 64-character alphabet `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_`.
-- `rows`: Number of rows in the grid.
-- `cols`: Number of columns. Omit `cols` when `cols === rows` (square grid).
-- Each remaining element is a clue tuple `[number, text, direction]`, where `direction` is `"a"` for across or `"d"` for down.
+Per clue, in order:
 
-## Packing the grid pattern
+| Field | Bits | Meaning |
+| --- | --- | --- |
+| step | 1 | `1` means the clue number is the previous number plus one, `0` is followed by `uint(zigzag(number - previousNumber))`. Absent when flags bit 0 is set |
+| direction | 1 | `0` across, `1` down. Absent when flags bit 0 is set |
 
-1. Traverse cells in row-major order (`row = 0..rows-1`, `col = 0..cols-1`). Emit `'1'` for a black cell and `'0'` for a white cell.
-2. Pad the bit string on the right with `'0'` bits until its length is a multiple of 6.
-3. Convert each 6-bit chunk (MSB first, `0..63`) to the character at that index in `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_`.
+The first clue's step is relative to a previous number of `0`.
 
-Cell numbers are computed automatically when decoding: a white cell gets the next sequential number starting at 1 if it starts an across word (leftmost cell or preceded by a black cell, with a white cell to its right) or a down word (topmost cell or preceded by a black cell above, with a white cell below).
+`uint(n)`: `0` and 2 bits for n below 4, `10` and 4 bits for n - 4 below 16, `110` and 7 bits for n - 20 below 128, `111` and 16 bits beyond that.
+
+`zigzag(v)`: `2v` when v is not negative, `-2v - 1` when it is.
+
+With flags bit 1 set, the `texts` section is a raw deflate stream (RFC 1951) holding that same separated text. Its length is whatever is left of the body after the padding. The last payload character may carry up to five bits of zero padding. Whichever of the raw and deflated text encodings is shorter is the one written, so the texts of a small puzzle are usually stored raw.
+
+A clue text that contains a zero byte is written with a `1` after it, so `00 00` separates two clues and `00 01` is a literal zero byte inside one.
+
+Cell numbers are computed when decoding. A white cell gets the next sequential number starting at 1 if it starts an across word (leftmost cell, or preceded by a black cell with a white cell to its right) or a down word (topmost cell, or preceded by a black cell above with a white cell below). Read the grid row by row, and each numbered cell adds its across slot then its down slot. With flags bit 0 set, that slot list is used as the clue list, giving the clue count and each clue's number and direction.
 
 ## Decoding a link
 
-1. Strip the leading `#` from the URL fragment and base64-decode it as UTF-8 JSON.
-2. Read `[pattern, rows, cols]` from element `0`, defaulting `cols` to `rows`.
-3. Map each character of `pattern` to its 6-bit binary index in `ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_`, then read the first `rows * cols` bits in row-major order (`'1'` is black, `'0'` is white).
-4. Read clues from the remaining elements (`"a"` maps to across, `"d"` maps to down).
+1. Strip the leading `#`, map each character to its 6-bit index in the base64url alphabet, and read the header from the resulting bit stream.
+2. Skip to the next byte boundary. Everything after it is the body, and its byte count must match the header's `body` field.
+3. Read `rows * cols` grid bits. Number the grid cells, then read the clue count, and each clue's number step and direction. When flags bit 0 is set, take the clue count, numbers and directions from the slot list instead.
+4. Skip to the next byte boundary, inflate the rest of the body if flags bit 1 is set, then split it on the separators into the clue texts.
 
 ## Example
 
-For a 3x3 grid with a single black cell in the center (`. . .` / `. # .` / `. . .`):
-
-- Row-major bits: `000010000` (padded to 12 bits: `000010` = `2` -> `C`, `000000` = `0` -> `A`), so `pattern` is `"CA"`.
-- JSON payload:
-
-```json
-[["CA",3],[1,"Feline pet (3)","a"],[1,"Road vehicle (3)","d"],[2,"Unit of weight (3)","d"],[3,"Move quickly on foot (3)","a"]]
-```
-
-- Playable URL:
+For a 3x3 grid with a single black cell in the center (`. . .` / `. # .` / `. . .`), with one across clue and three down clues:
 
 ```text
-https://crossword.monster/#W1siQ0EiLDNdLFsxLCJGZWxpbmUgcGV0ICgzKSIsImEiXSxbMSwiUm9hZCB2ZWhpY2xlICgzKSIsImQiXSxbMiwiVW5pdCBvZiB3ZWlnaHQgKDMpIiwiZCJdLFszLCJNb3ZlIHF1aWNrbHkgb24gZm9vdCAoMykiLCJhIl1d
+https://crossword.monster/#OHzECABzS83JzEtVKEgtUdAw1mRgCMpPTFEoS83ITM5JhYiE5mWWKOSnKZSnZqZnQFX55pelKhSWZiZn51Qq5OcppOXng2UA
 ```
+
+That decodes to a `3 x 3` grid (rows `...`, `.#.`, `...`) and the clues:
+
+- 1 across, `Feline pet (3)`
+- 1 down, `Road vehicle (3)`
+- 2 down, `Unit of weight (3)`
+- 3 across, `Move quickly on foot (3)`

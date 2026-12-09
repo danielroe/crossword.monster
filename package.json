@@ -30,6 +30,7 @@
     "@tailwindcss/vite": "^4.3.5",
     "@tesseract.js-data/eng": "^1.0.0",
     "@vueuse/core": "^15.1.0",
+    "fflate": "^0.8.4",
     "nuxt": "npm:nuxt-nightly@^5.0.0-2612091253-773e8c9",
     "tesseract.js": "^7.0.0",
     "vue": "^3.5.47",

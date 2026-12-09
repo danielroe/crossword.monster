@@ -29,45 +29,21 @@ describe('assignCellNumbers', () => {
   })
 })
 
-describe('compressGrid and expandGrid', () => {
-  it('compresses and expands a grid correctly', () => {
+describe('compressGrid', () => {
+  it('compresses a grid to a pattern string', () => {
     const grid: { isBlack: boolean }[][] = [
       [X, _],
       [_, X],
     ]
 
-    const compressed = compressGrid(grid)
-    expect(expandGrid(compressed)).toMatchObject([
-      [X, _],
-      [_, X],
-    ])
+    expect(compressGrid(grid)).toMatchObject({ rows: 2, cols: 2, pattern: 'Y' })
   })
 
   it('handles empty grids', () => {
-    const grid: { isBlack: boolean }[][] = []
-
-    const compressed = compressGrid(grid)
-    expect(compressed.rows).toBe(0)
-    expect(compressed.cols).toBe(0)
-    expect(compressed.pattern).toBe('')
-
-    // Expanding an empty grid should return an empty array
-    const expanded = expandGrid({ rows: 0, cols: 0, pattern: '' })
-    expect(expanded).toEqual([])
+    expect(compressGrid([])).toMatchObject({ rows: 0, cols: 0, pattern: '' })
   })
 
-  it('handles larger grids', () => {
-    const grid: { isBlack: boolean }[][] = [
-      [X, X, X],
-      [X, _, X],
-      [X, X, X],
-    ]
-
-    const compressed = compressGrid(grid)
-    expect(expandGrid(compressed)).toMatchObject(grid)
-  })
-
-  it('provides efficient base64 compression', () => {
+  it('stays under 38 characters for a 15x15 grid', () => {
     // create a checkered pattern for testing
     const grid: { isBlack: boolean }[][] = Array(15).fill(0).map((_, rowIndex) =>
       Array(15).fill(0).map((_, colIndex) => ({
@@ -75,15 +51,7 @@ describe('compressGrid and expandGrid', () => {
       })),
     )
 
-    const compressed = compressGrid(grid)
-    expect(compressed.pattern.length).toBeLessThanOrEqual(38)
-
-    const expanded = expandGrid(compressed)
-    for (let row = 0; row < 15; row++) {
-      for (let col = 0; col < 15; col++) {
-        expect(expanded[row]![col]!.isBlack).toBe(grid[row]![col]!.isBlack)
-      }
-    }
+    expect(compressGrid(grid).pattern.length).toBeLessThanOrEqual(38)
   })
 })
 

@@ -1,6 +1,6 @@
 import { expect, test } from '@nuxt/test-utils/playwright'
 
-const samplePuzzleHash = '#W1siQ0EiLDNdLFsxLCJGZWxpbmUgcGV0ICgzKSIsImEiXSxbMSwiUm9hZCB2ZWhpY2xlICgzKSIsImQiXSxbMiwiVW5pdCBvZiB3ZWlnaHQgKDMpIiwiZCJdLFszLCJNb3ZlIHF1aWNrbHkgb24gZm9vdCAoMykiLCJhIl1d'
+const samplePuzzleHash = '#OHzECABzS83JzEtVKEgtUdAw1mRgCMpPTFEoS83ITM5JhYiE5mWWKOSnKZSnZqZnQFX55pelKhSWZiZn51Qq5OcppOXng2UA'
 
 test('home page', async ({ page }) => {
   await page.goto('/')

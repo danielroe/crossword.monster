@@ -1,9 +1,6 @@
 import { expect, test } from '@nuxt/test-utils/playwright'
 
-const puzzle = Buffer.from(JSON.stringify([
-  ['', 15],
-  [1, 'Showing no emotion, sailor is left behind to entertain detectives (9)', 'a'],
-])).toString('base64')
+const puzzle = 'Mf0oAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABgNytEJgDAMBNBV7lPBBZzDCaqN9qAm0By6vv6_rcVLv-ABu0MMX5CFPQaY6HYKuzV6hX7hsqFCRzXZIT6WmNb5Aw'
 
 test.use({ viewport: { width: 375, height: 548 }, hasTouch: true, isMobile: true })
 
