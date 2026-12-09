@@ -93,14 +93,21 @@ async function processImage(image: Blob, signal: AbortSignal) {
       uncertain: cell.repaired,
     }))))
     const enumerated = isEnumerated(scan.clues)
-    const clues = scan.clues
-      .filter(clue => clue.verdict !== 'no-slot')
-      .map(({ number, direction, text, verdict }): Clue => ({
-        number,
-        direction,
-        text,
-        uncertain: verdict === 'length-mismatch' || (verdict === 'no-enumeration' && enumerated),
-      }))
+    const clues: Clue[] = []
+    const unclaimed: Clue[] = []
+    for (const { number, direction, text, verdict } of scan.clues) {
+      if (verdict === 'no-slot') {
+        unclaimed.push({ number, direction, text })
+      }
+      else {
+        clues.push({
+          number,
+          direction,
+          text,
+          uncertain: verdict === 'length-mismatch' || (verdict === 'no-enumeration' && enumerated),
+        })
+      }
+    }
     const clueSources = buildClueSources({
       clues: scan.clues,
       slots: gridSlots(scan.grid.cells),
@@ -113,9 +120,10 @@ async function processImage(image: Blob, signal: AbortSignal) {
       rows: scan.grid.rows,
       cols: scan.grid.cols,
       ...(clueSources ? { clues: clueSources } : {}),
+      ...(unclaimed.length ? { unclaimed } : {}),
     }
 
-    emit('processed', { grid, clues, source })
+    emit('processed', { grid, clues, unclaimed, source })
   }
   catch (error) {
     if (signal.aborted) return

@@ -58,6 +58,11 @@ function plainSource(source: ScanSource): ScanSource {
           ),
         }
       : {}),
+    ...(source.unclaimed?.length
+      ? {
+          unclaimed: source.unclaimed.map(({ number, direction, text }) => ({ number, direction, text })),
+        }
+      : {}),
   }
 }
 

@@ -31,10 +31,13 @@ export interface ScanSource {
   rows: number
   cols: number
   clues?: Record<string, ClueSource>
+  /** Clues OCR read that did not match a slot on the grid. */
+  unclaimed?: Clue[]
 }
 
 export interface Crossword {
   grid: Grid
   clues: Clue[]
+  unclaimed?: Clue[]
   source?: ScanSource | null
 }

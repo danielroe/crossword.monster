@@ -143,3 +143,33 @@ test('paints the photograph in the board and clue lenses', async ({ page }) => {
   await page.getByRole('button', { name: 'Fix grid' }).click()
   await expect(boardLens).toHaveCount(0)
 })
+
+test('edits clues, preserves answers, and re-allocates unclaimed clues', async ({ page }) => {
+  await page.goto(`/${samplePuzzleHash}`)
+  await page.locator('.board > .cell').first().click()
+  await page.keyboard.type('CAT')
+
+  await page.getByRole('button', { name: 'Fix clues' }).click()
+  await expect(page.getByRole('heading', { name: 'Fix clues' })).toBeVisible()
+  await page.locator('#clue-edit-1-across').fill('House cat (3)')
+  await page.getByRole('button', { name: 'Done' }).first().click()
+
+  await expect(page.getByText('House cat (3)')).toBeVisible()
+  const letters = (await page.locator('.board .cell-letter').allInnerTexts()).slice(0, 3)
+  expect(letters).toEqual(['C', 'A', 'T'])
+
+  await page.getByRole('button', { name: 'Fix grid' }).click()
+  await page.getByRole('button', { name: 'Add top row' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+
+  await page.getByRole('button', { name: 'Fix clues' }).click()
+  await expect(page.getByRole('heading', { name: 'Unclaimed clues' })).toBeVisible()
+  await page.getByLabel('Assign 3 Across to slot').selectOption('4-across')
+  await page.getByRole('button', { name: 'Done' }).first().click()
+
+  await page.reload()
+  await expect(page.getByText('House cat (3)')).toBeVisible()
+  await page.getByRole('button', { name: 'Fix clues' }).click()
+  await expect(page.locator('#clue-edit-4-across')).toHaveValue('Move quickly on foot (3)')
+  await expect(page.getByLabel('Assign 3 Across to slot')).toHaveCount(0)
+})

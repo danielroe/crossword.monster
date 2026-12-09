@@ -1,7 +1,7 @@
 type ScanEvent = { name: 'puzzle scanned', data: { size: string, clues: number } }
 
 /** The custom events the site reports. Vercel tracks at most two properties on an event. */
-export type AnalyticsEvent = ScanEvent | { name: 'scan failed' | 'shared puzzle opened' | 'puzzle shared' | 'grid edited' }
+export type AnalyticsEvent = ScanEvent | { name: 'scan failed' | 'shared puzzle opened' | 'puzzle shared' | 'grid edited' | 'clues edited' }
 
 /** Reports a custom event to Vercel Web Analytics, which production deployments load. */
 export function trackEvent(event: AnalyticsEvent) {

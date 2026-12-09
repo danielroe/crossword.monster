@@ -2,7 +2,8 @@
 import { ClockIcon, DocumentDuplicateIcon, SquaresPlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { useClipboard, useObjectUrl } from '@vueuse/core'
 import { toast, Toaster } from 'vue-sonner'
-import type { Crossword, Grid } from '#shared/types/grid'
+import type { Clue, ClueSource, Crossword, Grid, ScanSource } from '#shared/types/grid'
+import { recheckClues, reconcileClues } from '~/utils/clue-check'
 import type { GridResize } from '~/utils/lens-transform'
 import { adjustScanSource } from '~/utils/lens-transform'
 import type { PuzzleHistoryEntry } from '~/utils/puzzle-history'
@@ -14,7 +15,7 @@ const uploadedImage = shallowRef<Blob | null>(null)
 const crossword = ref<Crossword | null>(null)
 const processingError = ref<string | null>(null)
 const shareLink = ref('')
-const editing = ref(false)
+const editor = ref<'grid' | 'clues' | null>(null)
 const skipPlateIn = ref(false)
 let scanLoadToken = 0
 
@@ -80,7 +81,11 @@ async function restoreScan(key: string) {
   const stored = await loadScan(key)
   if (!stored || token !== scanLoadToken || crosswordKey.value !== key || !crossword.value) return
   uploadedImage.value = stored.image
-  crossword.value = { ...crossword.value, source: stored.source }
+  crossword.value = {
+    ...crossword.value,
+    source: stored.source,
+    ...(stored.source.unclaimed?.length ? { unclaimed: stored.source.unclaimed } : {}),
+  }
 }
 
 function handleImageUpload(image: Blob) {
@@ -116,13 +121,24 @@ function clearState() {
   uploadedImage.value = null
   crossword.value = null
   processingError.value = null
-  editing.value = false
+  editor.value = null
   skipPlateIn.value = false
 }
 
-function startEditing() {
+function startEditing(mode: 'grid' | 'clues') {
   skipPlateIn.value = true
-  editing.value = true
+  editor.value = mode
+}
+
+function withUnclaimed(source: ScanSource | null | undefined, unclaimed: Clue[], clueSources?: Record<string, ClueSource>): ScanSource | null | undefined {
+  if (!source) return source
+  const { unclaimed: _, clues: _c, ...rest } = source
+  const nextClues = clueSources === undefined ? source.clues : clueSources
+  return {
+    ...rest,
+    ...(nextClues ? { clues: nextClues } : {}),
+    ...(unclaimed.length ? { unclaimed } : {}),
+  }
 }
 
 function saveGrid(grid: Grid, resize?: GridResize) {
@@ -130,11 +146,12 @@ function saveGrid(grid: Grid, resize?: GridResize) {
   if (!current) return
 
   const previousKey = encodeCrosswordData(current.grid, current.clues)
-  const clues = recheckClues(grid, current.clues)
+  const { clues, unclaimed } = reconcileClues(grid, current.clues, current.unclaimed ?? current.source?.unclaimed)
   const nextKey = encodeCrosswordData(grid, clues)
-  const source = current.source && resize ? adjustScanSource(current.source, resize) : current.source
+  const adjusted = current.source && resize ? adjustScanSource(current.source, resize) : current.source
+  const source = withUnclaimed(adjusted, unclaimed)
   saveGridProgress(grid, clues)
-  crossword.value = { ...current, grid, clues, source }
+  crossword.value = { ...current, grid, clues, unclaimed, source }
   if (source) void replaceScan(previousKey, nextKey, source, uploadedImage.value)
   updateUrlWithShareData(grid, clues)
   trackEvent({ name: 'grid edited' })
@@ -143,9 +160,27 @@ function saveGrid(grid: Grid, resize?: GridResize) {
   stopEditing()
 }
 
+function saveClues(clues: Clue[], unclaimed: Clue[], clueSources?: Record<string, ClueSource>) {
+  const current = crossword.value
+  if (!current) return
+
+  const previousKey = encodeCrosswordData(current.grid, current.clues)
+  const checked = recheckClues(current.grid, clues)
+  const nextKey = encodeCrosswordData(current.grid, checked)
+  const source = withUnclaimed(current.source, unclaimed, clueSources)
+  saveGridProgress(current.grid, checked)
+  crossword.value = { ...current, clues: checked, unclaimed, source }
+  if (source) void replaceScan(previousKey, nextKey, source, uploadedImage.value)
+  updateUrlWithShareData(current.grid, checked)
+  trackEvent({ name: 'clues edited' })
+  replacePuzzleInHistory(current, { grid: current.grid, clues: checked })
+  refreshHistory()
+  stopEditing()
+}
+
 function stopEditing() {
   skipPlateIn.value = true
-  editing.value = false
+  editor.value = null
   focusHeading()
 }
 
@@ -161,7 +196,7 @@ function loadFromHash(hash: string) {
   if (!shared) return
   uploadedImage.value = null
   processingError.value = null
-  editing.value = false
+  editor.value = null
   crossword.value = shared
   void restoreScan(encodeCrosswordData(shared.grid, shared.clues))
   trackEvent({ name: 'shared puzzle opened' })
@@ -420,11 +455,21 @@ async function copyShareLink() {
         </h1>
 
         <GridEditor
-          v-if="editing"
+          v-if="editor === 'grid'"
           :grid="crossword.grid"
           :photo-url="photoUrl"
           :source="crossword.source"
           @save="saveGrid"
+          @cancel="stopEditing"
+        />
+        <ClueEditor
+          v-else-if="editor === 'clues'"
+          :grid="crossword.grid"
+          :clues="crossword.clues"
+          :unclaimed="crossword.unclaimed"
+          :photo-url="photoUrl"
+          :source="crossword.source"
+          @save="saveClues"
           @cancel="stopEditing"
         />
         <CrosswordGrid
@@ -436,7 +481,8 @@ async function copyShareLink() {
           :source="crossword.source"
           :animate="!skipPlateIn"
           @share="shareCrossword"
-          @edit="startEditing"
+          @edit="startEditing('grid')"
+          @edit-clues="startEditing('clues')"
         />
       </section>
     </main>

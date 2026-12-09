@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, ShareIcon, TrashIcon } from '@heroicons/vue/24/outline'
-import { useEventListener, useFocus, useMediaQuery, usePreferredReducedMotion, useResizeObserver } from '@vueuse/core'
+import { useEventListener, useFocus, useMediaQuery, usePreferredReducedMotion } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { Cell, Clue, Grid, ScanSource } from '#shared/types/grid'
-import { cluePatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
 
 type Direction = 'across' | 'down'
 
@@ -20,6 +19,7 @@ const props = withDefaults(defineProps<{
 const emit = defineEmits<{
   share: []
   edit: []
+  editClues: []
 }>()
 
 const input = useTemplateRef('input')
@@ -152,59 +152,11 @@ const inputStyle = computed(() => {
 })
 
 const photo = shallowRef<HTMLImageElement | null>(null)
-const clueLensCanvas = useTemplateRef('clueLensCanvas')
 const hasClueLensControl = computed(() => !!props.photoUrl && !!props.source?.clues && Object.keys(props.source.clues).length > 0)
 const currentClueSource = computed(() => {
   if (!currentWordNumber.value || !props.source?.clues) return undefined
   return props.source.clues[`${currentWordNumber.value}-${direction.value}`]
 })
-
-const clueCanvasStyle = computed(() => {
-  const clue = currentClueSource.value
-  if (!clue) return undefined
-  return {
-    aspectRatio: `${clue.aspect}`,
-    width: `min(100%, calc(7rem * ${clue.aspect}))`,
-  }
-})
-
-function drawClueLens() {
-  const canvas = clueLensCanvas.value
-  const image = photo.value
-  const clue = currentClueSource.value
-  if (!canvas || !image || !clue) return
-
-  const width = canvas.clientWidth
-  const height = canvas.clientHeight
-  if (!width || !height) return
-  const transform = cluePatchTransform({
-    clue,
-    width,
-    height,
-    imageWidth: image.naturalWidth,
-    imageHeight: image.naturalHeight,
-  })
-  if (!transform) return
-  const matrix = patchCanvasMatrix(transform)
-  if (!matrix) return
-
-  const ratio = Math.min(window.devicePixelRatio || 1, 3)
-  const targetWidth = Math.round(width * ratio)
-  const targetHeight = Math.round(height * ratio)
-  if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
-    canvas.width = targetWidth
-    canvas.height = targetHeight
-  }
-
-  const context = canvas.getContext('2d')
-  if (!context) return
-
-  context.setTransform(1, 0, 0, 1, 0, 0)
-  context.clearRect(0, 0, canvas.width, canvas.height)
-  context.setTransform(...matrix.map(value => value * ratio) as [number, number, number, number, number, number])
-  context.imageSmoothingQuality = 'high'
-  context.drawImage(image, 0, 0)
-}
 
 watch(() => props.photoUrl, (url) => {
   if (!url) {
@@ -218,16 +170,6 @@ watch(() => props.photoUrl, (url) => {
   })
   image.src = url
 }, { immediate: true })
-
-watch([clueLensOn, currentClueSource, photo], async () => {
-  if (!clueLensOn.value) return
-  await nextTick()
-  drawClueLens()
-})
-
-useResizeObserver(clueLensCanvas, () => {
-  if (clueLensOn.value) drawClueLens()
-})
 
 function toggleClueLens() {
   if (!photo.value || !hasClueLensControl.value) return
@@ -586,10 +528,17 @@ function handleClearDialogClose() {
           </PlatePanel>
         </div>
 
-        <div class="mt-1 flex items-center justify-end gap-3">
+        <div class="mt-1 flex items-center justify-end gap-1">
           <button
             type="button"
-            class="pressable -mr-2 ml-auto shrink-0 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
+            class="pressable shrink-0 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
+            @click="emit('editClues')"
+          >
+            Fix clues
+          </button>
+          <button
+            type="button"
+            class="pressable -mr-2 shrink-0 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
             @click="emit('edit')"
           >
             Fix grid
@@ -696,18 +645,12 @@ function handleClearDialogClose() {
             Select a cell to see its clue.
           </template>
         </p>
-        <div
-          v-if="clueLensOn && currentClueSource"
-          class="clue-photo mx-2 mb-2 overflow-hidden rounded-xs border border-lamp-500/50 bg-plate-50 p-1 lg:mx-0 lg:mb-0 lg:mt-2"
-        >
-          <canvas
-            ref="clueLensCanvas"
-            class="mx-auto block max-h-28 max-w-full"
-            :style="clueCanvasStyle"
-            role="img"
-            aria-label="Photographed clue"
-          />
-        </div>
+        <CluePhoto
+          v-if="clueLensOn && photo && currentClueSource"
+          class="clue-photo mx-2 mb-2 lg:mx-0 lg:mb-0 lg:mt-2"
+          :photo="photo"
+          :clue="currentClueSource"
+        />
       </section>
 
       <SolveKeypad

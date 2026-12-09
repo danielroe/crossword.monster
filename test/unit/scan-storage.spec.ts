@@ -233,6 +233,29 @@ describe('createScanStorage', () => {
     expect(await storage.loadScan('after')).toBeNull()
   })
 
+  it('should persist unclaimed clues across scan saves, replacements, and removal', async () => {
+    const { backend } = createMemoryBackend()
+    const storage = createScanStorage({ backend })
+    const unclaimed: NonNullable<ScanSource['unclaimed']> = [
+      { number: 99, direction: 'across', text: 'Unmatched OCR clue (3)' },
+    ]
+    const source: ScanSource = { ...sampleSource, unclaimed }
+
+    await storage.saveScan('original', blobOf(100), source)
+    await storage.flushMaintenance()
+
+    const reopened = createScanStorage({ backend })
+    expect((await reopened.loadScan('original'))?.source.unclaimed).toEqual(unclaimed)
+
+    const updated = [{ ...unclaimed[0]!, text: 'Corrected unmatched clue (3)' }]
+    await reopened.replaceScan('original', 'edited', { ...source, unclaimed: updated })
+    await reopened.flushMaintenance()
+    expect((await reopened.loadScan('edited'))?.source.unclaimed).toEqual(updated)
+
+    await reopened.replaceScan('edited', 'edited', { ...source, unclaimed: [] })
+    expect((await reopened.loadScan('edited'))?.source.unclaimed ?? []).toEqual([])
+  })
+
   it('should not resurrect a scan deleted while compaction is running', async () => {
     const { backend, metas } = createMemoryBackend()
     const gate = Promise.withResolvers<Blob>()
