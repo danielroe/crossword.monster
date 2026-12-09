@@ -411,9 +411,12 @@ async function copyShareLink() {
     </main>
 
     <footer class="safe-bottom border-t border-room-700 bg-room-850">
-      <p class="mx-auto flex w-full max-w-[64rem] flex-wrap items-center gap-x-2 gap-y-1 px-4 py-4 text-[0.5625rem] uppercase tracking-[0.14em] text-steel-400 sm:px-6">
-        <span>the friendly puzzle scanner</span>
-        <span aria-hidden="true">·</span>
+      <p class="mx-auto flex w-full max-w-[64rem] flex-wrap items-center gap-x-2 gap-y-1 px-4 py-3 text-[0.5625rem] uppercase tracking-[0.14em] text-steel-400 sm:px-6 sm:py-4">
+        <span class="max-sm:sr-only">the friendly puzzle scanner</span>
+        <span
+          class="max-sm:hidden"
+          aria-hidden="true"
+        >·</span>
         <span>
           made with ❤️ by
           <a
