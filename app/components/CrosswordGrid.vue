@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, ShareIcon, TrashIcon } from '@heroicons/vue/24/outline'
-import { useEventListener, useFocus, useMediaQuery } from '@vueuse/core'
+import { useEventListener, useFocus, useMediaQuery, usePreferredReducedMotion } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { Cell, Clue, Grid, ScanSource } from '#shared/types/grid'
 import { cellPatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
@@ -25,6 +25,7 @@ const emit = defineEmits<{
 const input = useTemplateRef('input')
 const { focused } = useFocus(input)
 const keypad = useMediaQuery('(pointer: coarse)')
+const reducedMotion = usePreferredReducedMotion()
 const clearDialog = useTemplateRef('clearDialog')
 const clueId = useId()
 const progressId = useId()
@@ -127,13 +128,16 @@ const wordOutline = computed(() => {
   }
 })
 
+const cursorTravel = ref(0)
 const cursorStyle = computed(() => {
   const cell = selectedCell.value
   if (!cell) return undefined
+  const travel = cursorTravel.value
   return {
     width: `${100 / cols.value}%`,
     height: `${100 / rows.value}%`,
     transform: `translate3d(${cell.col * 100}%, ${cell.row * 100}%, 0) scale(1.1)`,
+    transitionDuration: `${travel ? Math.min(100 + (travel - 1) * 20, 180) : 0}ms`,
   }
 })
 
@@ -278,18 +282,37 @@ function otherDirection(value: Direction): Direction {
   return value === 'across' ? 'down' : 'across'
 }
 
+function wordStart(cell: Cell, dir: Direction) {
+  return getAllCellsInWord(props.grid, cell.row, cell.col, dir)[0]
+}
+
+function cursorTravelFrom(previous: Cell | null, previousDirection: Direction, next: Cell, nextDirection: Direction) {
+  if (!previous || previousDirection !== nextDirection || reducedMotion.value === 'reduce') return 0
+  const before = wordStart(previous, previousDirection)
+  const after = wordStart(next, nextDirection)
+  // A jump between words redraws the whole highlighted row or column, so there is no
+  // path for the cell cursor to travel that the eye can follow: only moves within one
+  // word animate, and then over a distance that scales the duration.
+  if (!before || !after || before.row !== after.row || before.col !== after.col) return 0
+  return Math.abs(next.row - previous.row) + Math.abs(next.col - previous.col)
+}
+
 function select(cell: Cell | null | undefined, preferred = direction.value) {
   if (!cell || cell.isBlack) return
-  selectedCell.value = cell
+  const previous = selectedCell.value
   const other = otherDirection(preferred)
-  direction.value = !isCellInWordDirection(props.grid, cell, preferred) && isCellInWordDirection(props.grid, cell, other)
+  const next = !isCellInWordDirection(props.grid, cell, preferred) && isCellInWordDirection(props.grid, cell, other)
     ? other
     : preferred
+  cursorTravel.value = cursorTravelFrom(previous, direction.value, cell, next)
+  selectedCell.value = cell
+  direction.value = next
 }
 
 function toggleDirection() {
   const other = otherDirection(direction.value)
   if (selectedCell.value && isCellInWordDirection(props.grid, selectedCell.value, other)) {
+    cursorTravel.value = 0
     direction.value = other
   }
 }
@@ -572,7 +595,7 @@ function handleClearDialogClose() {
             v-if="source && photoUrl"
             type="button"
             role="switch"
-            class="pressable -ml-2 flex items-center gap-2 rounded-sm px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] hover:bg-room-800 disabled:opacity-45"
+            class="pressable -ml-2 flex items-center gap-2 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] hover:bg-room-800 disabled:opacity-45"
             :class="lensOn ? 'text-lamp-300' : 'text-steel-200'"
             :aria-checked="lensOn"
             :disabled="!lensAvailable"
@@ -596,7 +619,7 @@ function handleClearDialogClose() {
           </button>
           <button
             type="button"
-            class="pressable -mr-2 ml-auto shrink-0 rounded-sm px-2 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
+            class="pressable -mr-2 ml-auto shrink-0 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
             @click="emit('edit')"
           >
             Fix grid
@@ -604,7 +627,7 @@ function handleClearDialogClose() {
         </div>
         <p
           v-if="suspectSummary"
-          class="tabular mt-1 flex items-center gap-1.5 text-[9px] uppercase tracking-[0.16em] text-steel-300"
+          class="tabular mt-1 flex items-center gap-1.5 text-[0.5625rem] uppercase tracking-[0.16em] text-steel-300"
         >
           <span
             class="size-1.5 rounded-full bg-reticle-500"
@@ -620,10 +643,10 @@ function handleClearDialogClose() {
         aria-live="polite"
         aria-atomic="true"
       >
-        <div class="clue-head flex items-center gap-2 text-[9px] uppercase tracking-[0.16em] max-lg:hidden">
+        <div class="clue-head flex items-center gap-2 text-[0.5625rem] uppercase tracking-[0.16em] max-lg:hidden">
           <span class="text-steel-300"><span
             v-if="currentWordNumber"
-            class="tabular text-[12px] font-semibold text-lamp-400"
+            class="tabular text-[0.75rem] font-semibold text-lamp-400"
           >{{ currentWordNumber }}</span> {{ directionLabel }}</span>
           <span
             v-if="currentClue?.uncertain"
@@ -661,12 +684,12 @@ function handleClearDialogClose() {
           <ChevronRightIcon class="size-4" />
         </button>
         <p
-          class="clue-text font-serif text-[15px] leading-[1.3] text-pretty lg:mt-1.5 lg:min-h-[2.7em] lg:text-[17px] lg:leading-[1.35]"
+          class="clue-text font-serif text-[0.9375rem] leading-[1.3] text-pretty lg:mt-1.5 lg:min-h-[2.7em] lg:text-[1.0625rem] lg:leading-[1.35]"
           :class="clues.length && currentWordNumber ? 'text-plate-100' : 'text-steel-300'"
         >
           <span
             v-if="currentWordNumber"
-            class="mr-1.5 font-sans text-[10px] font-semibold uppercase tracking-[0.14em] text-lamp-400 lg:hidden"
+            class="mr-1.5 font-sans text-[0.625rem] font-semibold uppercase tracking-[0.14em] text-lamp-400 lg:hidden"
           ><span class="tabular">{{ currentWordNumber }}</span> {{ directionLabel }}</span>
           <span
             v-if="currentClue?.uncertain"
@@ -701,16 +724,16 @@ function handleClearDialogClose() {
         v-if="cluesAfterCurrent.length"
         class="solve-index border-t border-room-700 pt-3"
       >
-        <h2 class="text-[9px] uppercase tracking-[0.16em] text-steel-400">
+        <h2 class="text-[0.5625rem] uppercase tracking-[0.16em] text-steel-400">
           Next {{ direction }}
         </h2>
         <ol class="mt-1.5">
           <li
             v-for="(clue, index) in cluesAfterCurrent"
             :key="index"
-            class="flex items-baseline gap-2 border-b border-room-800 py-1.5 text-[12px] last:border-b-0"
+            class="flex items-baseline gap-2 border-b border-room-800 py-1.5 text-[0.75rem] last:border-b-0"
           >
-            <span class="tabular w-5 shrink-0 text-right text-[10px] font-semibold text-steel-400">{{ clue.number }}</span>
+            <span class="tabular w-5 shrink-0 text-right text-[0.625rem] font-semibold text-steel-400">{{ clue.number }}</span>
             <span class="truncate text-steel-300">{{ clue.text }}</span>
             <span
               v-if="clue.uncertain"
@@ -722,7 +745,7 @@ function handleClearDialogClose() {
       </section>
 
       <div class="solve-rack">
-        <div class="flex items-center gap-2.5 text-[9px] uppercase tracking-[0.16em] text-steel-400">
+        <div class="flex items-center gap-2.5 text-[0.5625rem] uppercase tracking-[0.16em] text-steel-400">
           <label
             :for="progressId"
             class="tabular"
@@ -745,7 +768,7 @@ function handleClearDialogClose() {
         <div class="mt-3 flex gap-2">
           <button
             type="button"
-            class="pressable flex h-10 flex-1 items-center justify-center gap-1.5 rounded-sm border border-room-700 bg-room-800 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-200 hover:bg-room-700"
+            class="pressable flex h-10 flex-1 items-center justify-center gap-1.5 rounded-sm border border-room-700 bg-room-800 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-steel-200 hover:bg-room-700"
             @click="emit('share')"
           >
             <ShareIcon class="size-4" />
@@ -753,7 +776,7 @@ function handleClearDialogClose() {
           </button>
           <button
             type="button"
-            class="pressable flex h-10 items-center justify-center gap-1.5 rounded-sm px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-400 hover:bg-room-800 hover:text-steel-200"
+            class="pressable flex h-10 items-center justify-center gap-1.5 rounded-sm px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-steel-400 hover:bg-room-800 hover:text-steel-200"
             @click="openClearDialog"
           >
             <TrashIcon class="size-4" />
@@ -763,8 +786,8 @@ function handleClearDialogClose() {
         </div>
       </div>
 
-      <details class="solve-help border-t border-room-700 pt-3 text-[11px] leading-relaxed text-steel-400">
-        <summary class="text-[9px] uppercase tracking-[0.16em] text-steel-300">
+      <details class="solve-help border-t border-room-700 pt-3 text-[0.6875rem] leading-relaxed text-steel-400">
+        <summary class="text-[0.5625rem] uppercase tracking-[0.16em] text-steel-300">
           How to solve
         </summary>
         <ul class="mt-2 list-disc space-y-1 pl-4">
@@ -785,11 +808,11 @@ function handleClearDialogClose() {
     >
       <h2
         :id="clearTitleId"
-        class="font-serif text-[18px] leading-snug text-plate-100"
+        class="font-serif text-[1.125rem] leading-snug text-plate-100"
       >
         Clear all answers?
       </h2>
-      <p class="mt-2 text-[12px] leading-relaxed text-steel-300">
+      <p class="mt-2 text-[0.75rem] leading-relaxed text-steel-300">
         This removes every letter you've entered in this puzzle. You can't undo it.
       </p>
       <form
@@ -799,13 +822,13 @@ function handleClearDialogClose() {
         <button
           value="cancel"
           autofocus
-          class="pressable h-9 rounded-sm px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-300 hover:bg-room-800"
+          class="pressable h-9 rounded-sm px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-steel-300 hover:bg-room-800"
         >
           Cancel
         </button>
         <button
           value="clear"
-          class="pressable h-9 rounded-sm bg-reticle-600 px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-plate-100 hover:bg-reticle-500"
+          class="pressable h-9 rounded-sm bg-reticle-600 px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-plate-100 hover:bg-reticle-500"
         >
           Clear answers
         </button>
@@ -820,12 +843,18 @@ function handleClearDialogClose() {
   outline-offset: -1px;
   box-shadow: 0 2px 8px rgb(11 19 24 / 0.35);
   will-change: transform;
-  transition: transform 90ms var(--ease-plate);
+  transition: transform 100ms var(--ease-plate);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .cursor {
     transition: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .cell {
+    transition: background-color 100ms var(--ease-plate);
   }
 }
 

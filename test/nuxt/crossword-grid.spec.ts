@@ -193,6 +193,21 @@ describe('CrosswordGrid', () => {
     }
   })
 
+  it('glides the cell cursor within a word and snaps it between words', async () => {
+    const { wrapper } = await mountGrid()
+    const cells = wrapper.findAll('.board .cell')
+
+    await cells[2]!.trigger('click')
+    expect(wrapper.get('.cursor').attributes('style')).toContain('transition-duration: 120ms')
+
+    await cells[1]!.trigger('click')
+    expect(wrapper.get('.cursor').attributes('style')).toContain('transition-duration: 100ms')
+
+    await cells[6]!.trigger('click')
+    expect(wrapper.get('.cursor').attributes('style')).toContain('transition-duration: 0ms')
+    wrapper.unmount()
+  })
+
   it('steps through clues with the previous and next clue buttons', async () => {
     const { wrapper, input } = await mountGrid()
 
