@@ -877,7 +877,9 @@ function handleClearDialogClose() {
 }
 
 .cell-number {
-  font-size: max(0.5rem, calc(100cqi / var(--cols) * 0.26));
+  /* Sized against the board, not the root font size: a cell is a fixed lattice unit, so a
+     number that grows with the page would overflow it. */
+  font-size: min(max(8px, calc(100cqi / var(--cols) * 0.26)), calc(100cqi / var(--cols) * 0.6));
 }
 
 .loupe {
