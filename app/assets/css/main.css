@@ -288,12 +288,12 @@
     .has-keypad .solve-clue {
       grid-area: clue;
       align-self: end;
+      overflow-y: auto;
+      max-height: 100%;
     }
 
     .has-keypad:not(:has(.solve-keys)) .solve-clue {
       align-self: start;
-      overflow-y: auto;
-      max-height: 100%;
     }
 
     .has-keypad .solve-keys {
