@@ -259,17 +259,23 @@ describe('createScanStorage', () => {
 
   it('should not resurrect a scan deleted while compaction is running', async () => {
     const { backend, metas } = createMemoryBackend()
+    const started = Promise.withResolvers<undefined>()
     const gate = Promise.withResolvers<Blob>()
     let clock = 100
     const storage = createScanStorage({
       backend,
-      reencode: () => gate.promise,
+      reencode: () => {
+        started.resolve(undefined)
+        return gate.promise
+      },
       softBudgetBytes: 1500,
       now: () => ++clock,
     })
 
     await storage.saveScan('old', blobOf(1000), sampleSource)
+    await storage.flushMaintenance()
     await storage.saveScan('new', blobOf(1000), sampleSource)
+    await started.promise
     await storage.deleteScan('old')
     gate.resolve(blobOf(200))
     await storage.flushMaintenance()
