@@ -7,6 +7,7 @@ import { recheckClues, reconcileClues } from '~/utils/clue-check'
 import type { GridResize } from '~/utils/lens-transform'
 import { adjustScanSource } from '~/utils/lens-transform'
 import type { PuzzleHistoryEntry } from '~/utils/puzzle-history'
+import type { StoredScan } from '~/utils/scan-storage'
 import { deleteScan, loadScan, replaceScan, saveScan } from '~/utils/scan-storage'
 
 const route = useRoute()
@@ -18,6 +19,7 @@ const shareLink = ref('')
 const editor = ref<'grid' | 'clues' | null>(null)
 const skipPlateIn = ref(false)
 let scanLoadToken = 0
+let pendingScanRestore: { key: string, promise: Promise<StoredScan | null> } | null = null
 
 onPrehydrate(() => {
   try {
@@ -78,7 +80,10 @@ async function focusHeading() {
 
 async function restoreScan(key: string) {
   const token = ++scanLoadToken
-  const stored = await loadScan(key)
+  const promise = loadScan(key)
+  pendingScanRestore = { key, promise }
+  const stored = await promise
+  if (pendingScanRestore?.promise === promise) pendingScanRestore = null
   if (!stored || token !== scanLoadToken || crosswordKey.value !== key || !crossword.value) return
   uploadedImage.value = stored.image
   crossword.value = {
@@ -88,8 +93,32 @@ async function restoreScan(key: string) {
   }
 }
 
+function carryPendingScan(previousKey: string, nextKey: string, transform: (source: ScanSource) => ScanSource) {
+  const pending = pendingScanRestore
+  if (!pending || pending.key !== previousKey) return
+  const token = ++scanLoadToken
+  const promise = pending.promise.then(async (stored) => {
+    if (!stored) return null
+    const nextSource = transform(stored.source)
+    await replaceScan(previousKey, nextKey, nextSource, stored.image)
+    return { image: stored.image, source: nextSource }
+  })
+  pendingScanRestore = { key: nextKey, promise }
+  void promise.then((moved) => {
+    if (pendingScanRestore?.promise === promise) pendingScanRestore = null
+    if (!moved || token !== scanLoadToken || crosswordKey.value !== nextKey || !crossword.value) return
+    uploadedImage.value = moved.image
+    crossword.value = {
+      ...crossword.value,
+      source: moved.source,
+      ...(moved.source.unclaimed?.length ? { unclaimed: moved.source.unclaimed } : {}),
+    }
+  })
+}
+
 function handleImageUpload(image: Blob) {
   scanLoadToken++
+  pendingScanRestore = null
   uploadedImage.value = image
   crossword.value = null
   processingError.value = null
@@ -99,6 +128,7 @@ function handleImageUpload(image: Blob) {
 function handleProcessed(result: Crossword) {
   if (!uploadedImage.value) return
   scanLoadToken++
+  pendingScanRestore = null
   skipPlateIn.value = false
   crossword.value = result
   processingError.value = null
@@ -118,6 +148,7 @@ function handleProcessingError(error: string) {
 
 function clearState() {
   scanLoadToken++
+  pendingScanRestore = null
   uploadedImage.value = null
   crossword.value = null
   processingError.value = null
@@ -153,6 +184,7 @@ function saveGrid(grid: Grid, resize?: GridResize) {
   saveGridProgress(grid, clues)
   crossword.value = { ...current, grid, clues, unclaimed, source }
   if (source) void replaceScan(previousKey, nextKey, source, uploadedImage.value)
+  else carryPendingScan(previousKey, nextKey, pendingSource => withUnclaimed(resize ? adjustScanSource(pendingSource, resize) : pendingSource, unclaimed)!)
   updateUrlWithShareData(grid, clues)
   trackEvent({ name: 'grid edited' })
   replacePuzzleInHistory(current, { grid, clues })
@@ -171,6 +203,7 @@ function saveClues(clues: Clue[], unclaimed: Clue[], clueSources?: Record<string
   saveGridProgress(current.grid, checked)
   crossword.value = { ...current, clues: checked, unclaimed, source }
   if (source) void replaceScan(previousKey, nextKey, source, uploadedImage.value)
+  else carryPendingScan(previousKey, nextKey, pendingSource => withUnclaimed(pendingSource, unclaimed, clueSources)!)
   updateUrlWithShareData(current.grid, checked)
   trackEvent({ name: 'clues edited' })
   replacePuzzleInHistory(current, { grid: current.grid, clues: checked })
