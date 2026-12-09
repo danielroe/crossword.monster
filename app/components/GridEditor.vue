@@ -204,14 +204,16 @@ function drawBoardLens() {
   }
 }
 
-watch(() => props.photoUrl, (url) => {
-  if (!url) {
-    photo.value = null
-    return
-  }
+watch(() => props.photoUrl, (url, _, onCleanup) => {
+  photo.value = null
+  if (!url) return
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
   const image = new Image()
   image.addEventListener('load', () => {
-    photo.value = image
+    if (active) photo.value = image
   })
   image.src = url
 }, { immediate: true })

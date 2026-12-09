@@ -158,15 +158,19 @@ const currentClueSource = computed(() => {
   return props.source.clues[`${currentWordNumber.value}-${direction.value}`]
 })
 
-watch(() => props.photoUrl, (url) => {
+watch(() => props.photoUrl, (url, _, onCleanup) => {
+  photo.value = null
   if (!url) {
-    photo.value = null
     clueLensOn.value = false
     return
   }
+  let active = true
+  onCleanup(() => {
+    active = false
+  })
   const image = new Image()
   image.addEventListener('load', () => {
-    photo.value = image
+    if (active) photo.value = image
   })
   image.src = url
 }, { immediate: true })

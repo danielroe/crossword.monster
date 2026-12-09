@@ -154,4 +154,34 @@ describe('GridEditor', () => {
       vi.stubGlobal('Image', originalImage)
     }
   })
+
+  it('should ignore late load events from superseded photo URLs', async () => {
+    const grid = createGrid(['...', '.#.', '...'])
+    const source: ScanSource = { corners: [[0, 0], [1, 0], [1, 1], [0, 1]], rows: 3, cols: 3 }
+    const originalImage = window.Image
+    const pending: Record<string, () => void> = {}
+    class DeferredImage {
+      naturalWidth = 1000
+      naturalHeight = 1000
+      private onLoad?: () => void
+      addEventListener(type: string, listener: () => void) {
+        if (type === 'load') this.onLoad = listener
+      }
+
+      set src(value: string) {
+        pending[value] = () => this.onLoad?.()
+      }
+    }
+    vi.stubGlobal('Image', DeferredImage)
+    try {
+      const wrapper = await mountSuspended(GridEditor, { props: { grid, source, photoUrl: 'blob:first' } })
+      await wrapper.setProps({ photoUrl: null })
+      pending['blob:first']?.()
+      await nextTick()
+      expect(wrapper.find('canvas').exists()).toBe(false)
+    }
+    finally {
+      vi.stubGlobal('Image', originalImage)
+    }
+  })
 })
