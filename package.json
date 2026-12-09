@@ -20,7 +20,7 @@
     "test:unit": "vitest",
     "test:nuxt": "vitest --project nuxt",
     "test:browser": "playwright test test/browser",
-    "test:browser:update": "docker run --rm --network host -v $(pwd):/work/ -v /tmp/playwright-node-modules:/work/node_modules -w /work/ -it mcr.microsoft.com/playwright:v1.65.2-noble bash -c 'npm i -g pnpm@11.29.0 && pnpm i && pnpm playwright test test/browser --update-snapshots'"
+    "test:browser:update": "docker run --rm --network host -v $(pwd):/work/ -v /tmp/playwright-node-modules:/work/node_modules -w /work/ -it mcr.microsoft.com/playwright:v1.65.2-noble bash -c 'npm i -g pnpm@12.27.0 && pnpm i && pnpm playwright test test/browser --update-snapshots'"
   },
   "dependencies": {
     "@heroicons/vue": "^2.2.0",
