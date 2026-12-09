@@ -47,12 +47,12 @@ function selectImage(file: File | null | undefined) {
         :size="58"
         glint
       />
-      <p class="mt-1 max-w-[40ch] text-[13px] leading-relaxed text-ink-700">
+      <p class="mt-1 max-w-[40ch] text-[0.8125rem] leading-relaxed text-ink-700">
         Your photo is read on this device and never uploaded.
       </p>
       <button
         type="button"
-        class="pressable mt-1 inline-flex h-11 items-center justify-center gap-2 rounded-sm bg-ink-900 px-5 text-[13px] font-semibold text-plate-100 hover:bg-ink-800 after:absolute after:inset-0 after:content-['']"
+        class="pressable mt-1 inline-flex h-11 items-center justify-center gap-2 rounded-sm bg-ink-900 px-5 text-[0.8125rem] font-semibold text-plate-100 hover:bg-ink-800 after:absolute after:inset-0 after:content-['']"
         :aria-describedby="hintId"
         @click="open()"
       >
@@ -61,7 +61,7 @@ function selectImage(file: File | null | undefined) {
       </button>
       <p
         :id="hintId"
-        class="text-[10px] uppercase tracking-[0.16em] text-ink-700"
+        class="text-[0.625rem] uppercase tracking-[0.16em] text-ink-700"
       >
         or drop or paste an image here
       </p>

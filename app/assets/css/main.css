@@ -49,11 +49,15 @@
     font-family: var(--font-sans);
     -webkit-tap-highlight-color: transparent;
     accent-color: var(--color-lamp-400);
+    /* Keeps a drag on the plate or the keypad from triggering pull-to-refresh. */
+    overscroll-behavior: none;
   }
 
   body {
     background: var(--color-room-900);
     color: var(--color-steel-200);
+    /* Only non-zero when the viewport covers the notch and rounded corners. */
+    padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
   }
 
   ::selection {
@@ -224,8 +228,8 @@
       display: flex;
       flex-direction: column;
       gap: 0.375rem;
-      /* the sticky header and the page padding above the stage */
-      max-height: max(18rem, 100svh - 4.75rem);
+      /* the sticky header, the page padding above the stage, and the system bars */
+      max-height: max(18rem, 100svh - 4.75rem - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     }
 
     .has-keypad .solve-plate {
@@ -374,4 +378,12 @@ html.puzzle-loading .puzzle-skeleton {
 @utility tabular {
   font-variant-numeric: tabular-nums;
   letter-spacing: 0.01em;
+}
+
+@utility safe-top {
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+@utility safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
 }

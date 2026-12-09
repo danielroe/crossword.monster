@@ -80,7 +80,7 @@ const rows = ['QWERTYUIOP', 'ASDFGHJKL', 'ZXCVBNM']
   border: 1px solid var(--color-room-700);
   border-radius: 0.25rem;
   background: var(--color-room-800);
-  font-size: 15px;
+  font-size: 0.9375rem;
   font-weight: 600;
 }
 

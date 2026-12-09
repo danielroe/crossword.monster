@@ -12,21 +12,47 @@ const eyes = { y: 12.2, x: [9, 15], radius: 2.2 }
 const spark = 0.65
 const reach = eyes.radius - spark - 0.35
 const rest = { x: -0.7, y: -0.7 }
+const resting = `${rest.x / (spark * 2) * 100}% ${rest.y / (spark * 2) * 100}%`
 
 const root = useTemplateRef('root')
 const motion = usePreferredReducedMotion()
-const offset = ref(rest)
 
-function look(event: PointerEvent | DragEvent) {
-  if (!root.value || motion.value === 'reduce') return
-  const box = root.value.getBoundingClientRect()
-  const dx = event.clientX - (box.left + box.width / 2)
-  const dy = event.clientY - (box.top + box.height * eyes.y / 24)
+let glints: HTMLElement[] = []
+let frame = 0
+let pointer: { x: number, y: number } | null = null
+
+/** Places both highlights, in percentages of their own size. */
+function place(x: number, y: number) {
+  const left = `${x / (spark * 2) * 100}%`
+  const top = `${y / (spark * 2) * 100}%`
+  for (const element of glints) element.style.translate = `${left} ${top}`
+}
+
+function paint() {
+  frame = 0
+  const element = root.value
+  if (!element || !pointer) return
+  const box = element.getBoundingClientRect()
+  const dx = pointer.x - (box.left + box.width / 2)
+  const dy = pointer.y - (box.top + box.height * eyes.y / 24)
   const distance = Math.hypot(dx, dy)
   if (!distance) return
   const travel = reach * Math.min(distance / 160, 1)
-  offset.value = { x: dx / distance * travel, y: dy / distance * travel }
+  place(dx / distance * travel, dy / distance * travel)
 }
+
+// Pointer events arrive several times per frame; the eye only needs the last one.
+function look(event: PointerEvent | DragEvent) {
+  if (!glints.length || motion.value === 'reduce') return
+  pointer = { x: event.clientX, y: event.clientY }
+  frame ||= requestAnimationFrame(paint)
+}
+
+onMounted(() => {
+  glints = [...(root.value?.querySelectorAll<HTMLElement>('.glint') ?? [])]
+})
+
+onBeforeUnmount(() => cancelAnimationFrame(frame))
 
 if (glint) useEventListener(['pointermove', 'dragover'], look, { passive: true })
 
@@ -58,7 +84,7 @@ const percent = (units: number) => `${units / 24 * 100}%`
         top: percent(eyes.y - spark),
         width: percent(spark * 2),
         height: percent(spark * 2),
-        transform: `translate(${offset.x / (spark * 2) * 100}%, ${offset.y / (spark * 2) * 100}%)`,
+        translate: resting,
       }"
     />
   </span>
@@ -75,7 +101,7 @@ const percent = (units: number) => `${units / 24 * 100}%`
 
 <style scoped>
 .glint {
-  transition: transform 140ms var(--ease-plate);
+  transition: translate 140ms var(--ease-plate);
 }
 
 @media (prefers-reduced-motion: reduce) {

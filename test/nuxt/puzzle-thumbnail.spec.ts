@@ -15,17 +15,17 @@ const grid: Grid = [
 ]
 
 describe('PuzzleThumbnail', () => {
-  it('draws every square, with the black ones marked', async () => {
+  it('draws the black squares and the rules as one path each', async () => {
     const wrapper = await mountSuspended(PuzzleThumbnail, { props: { grid } })
-    const cells = wrapper.findAll('.cell')
+    const paths = wrapper.findAll('path')
 
-    expect(cells).toHaveLength(4)
-    expect(cells.map(cell => cell.classes('bg-ink-900'))).toEqual([false, false, true, false])
+    expect(paths.map(path => path.attributes('d'))).toEqual(['M1 0v2M0 1h2', 'M0 1h1v1h-1z'])
+    expect(wrapper.get('svg').attributes('viewBox')).toBe('0 0 2 2')
   })
 
   it('shows the letters filled in so far', async () => {
     const wrapper = await mountSuspended(PuzzleThumbnail, { props: { grid } })
 
-    expect(wrapper.text()).toBe('CA')
+    expect(wrapper.findAll('text').map(letter => letter.text())).toEqual(['C', 'A'])
   })
 })

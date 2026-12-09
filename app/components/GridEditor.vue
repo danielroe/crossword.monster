@@ -51,11 +51,11 @@ onMounted(() => heading.value?.focus())
       :id="headingId"
       ref="heading"
       tabindex="-1"
-      class="font-serif text-[22px] leading-tight text-plate-100"
+      class="font-serif text-[1.375rem] leading-tight text-plate-100"
     >
       Fix the grid
     </h2>
-    <p class="mt-1.5 max-w-[60ch] text-[13px] leading-relaxed text-steel-300">
+    <p class="mt-1.5 max-w-[60ch] text-[0.8125rem] leading-relaxed text-steel-300">
       Tap a cell to switch it between black and white, so the grid matches the printed one.
     </p>
 
@@ -97,7 +97,7 @@ onMounted(() => heading.value?.focus())
     </PlatePanel>
 
     <p
-      class="tabular mt-2 text-[9px] uppercase tracking-[0.16em] text-steel-300"
+      class="tabular mt-2 text-[0.5625rem] uppercase tracking-[0.16em] text-steel-300"
       aria-live="polite"
     >
       {{ changed === 1 ? '1 cell changed' : `${changed} cells changed` }}
@@ -106,14 +106,14 @@ onMounted(() => heading.value?.focus())
     <div class="mt-4 flex justify-end gap-2">
       <button
         type="button"
-        class="pressable h-9 rounded-sm px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
+        class="pressable h-9 rounded-sm px-3 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
         @click="emit('cancel')"
       >
         Cancel
       </button>
       <button
         type="button"
-        class="pressable h-9 rounded-sm bg-lamp-400 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-900 hover:bg-lamp-300"
+        class="pressable h-9 rounded-sm bg-lamp-400 px-3 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-ink-900 hover:bg-lamp-300"
         @click="save"
       >
         Done

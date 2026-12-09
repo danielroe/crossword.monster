@@ -35,10 +35,21 @@ const shareDialog = useTemplateRef('shareDialog')
 const shareTitleId = useId()
 const shareHintId = useId()
 const historyEntries = shallowRef<PuzzleHistoryEntry[]>([])
+const historyOpened = ref(false)
 const historyDialog = useTemplateRef('historyDialog')
 const historyTitleId = useId()
 
 const { copy } = useClipboard({ legacy: true })
+
+if (import.meta.client) {
+  window.addEventListener('pwa:update-ready', () => {
+    toast('A new version of crossword.monster is ready', {
+      description: 'Reload when you have a moment.',
+      duration: Infinity,
+      action: { label: 'Reload', onClick: () => location.reload() },
+    })
+  })
+}
 
 useSeoMeta({
   title: () => ({
@@ -153,8 +164,10 @@ function refreshHistory() {
   historyEntries.value = loadPuzzleHistory()
 }
 
-function openHistory() {
+async function openHistory() {
   refreshHistory()
+  historyOpened.value = true
+  await nextTick()
   historyDialog.value?.showModal()
 }
 
@@ -214,24 +227,24 @@ async function copyShareLink() {
 <template>
   <div class="flex min-h-dvh flex-col bg-room-900 font-sans text-steel-200">
     <a
-      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-sm focus:bg-lamp-400 focus:px-3 focus:py-2 focus:text-[12px] focus:font-semibold focus:text-ink-900"
+      class="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-50 focus:rounded-sm focus:bg-lamp-400 focus:px-3 focus:py-2 focus:text-[0.75rem] focus:font-semibold focus:text-ink-900"
       href="#main"
     >
       Skip to content
     </a>
 
-    <header class="sticky top-0 z-40 border-b border-room-700 bg-room-850">
+    <header class="safe-top sticky top-0 z-40 border-b border-room-700 bg-room-850">
       <div class="mx-auto flex h-14 w-full max-w-[64rem] items-center justify-between gap-3 px-4 sm:px-6">
-        <div class="flex items-center gap-2 py-1">
+        <div class="flex min-w-0 items-center gap-2 py-1">
           <CrosswordMonster :size="22" />
-          <span class="text-[12.5px] font-semibold tracking-[0.01em] text-plate-100">crossword.monster</span>
+          <span class="truncate text-[0.78125rem] font-semibold tracking-[0.01em] text-plate-100">crossword.monster</span>
         </div>
 
-        <div class="flex items-center gap-1.5">
+        <div class="flex shrink-0 items-center gap-1.5">
           <button
             v-if="historyEntries.length"
             type="button"
-            class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
+            class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
             @click="openHistory"
           >
             <ClockIcon class="size-3.5" />
@@ -241,11 +254,11 @@ async function copyShareLink() {
           <button
             v-if="crossword"
             type="button"
-            class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
+            class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
             @click="resetApp"
           >
             <ArrowPathIcon class="size-3.5" />
-            New puzzle
+            <span class="sr-only sm:not-sr-only">New puzzle</span>
           </button>
         </div>
       </div>
@@ -261,11 +274,11 @@ async function copyShareLink() {
           <h1
             ref="heading"
             tabindex="-1"
-            class="font-serif text-[22px] leading-tight text-balance text-plate-100 focus:outline-none"
+            class="font-serif text-[1.375rem] leading-tight text-balance text-plate-100 focus:outline-none"
           >
             Scan a crossword
           </h1>
-          <p class="max-w-[42ch] text-[12.5px] leading-relaxed text-steel-400">
+          <p class="max-w-[42ch] text-[0.78125rem] leading-relaxed text-steel-400">
             Take a photo of a printed crossword, with the grid and the clues in the picture, and solve it here.
           </p>
 
@@ -274,7 +287,7 @@ async function copyShareLink() {
             @uploaded="handleImageUpload"
           />
 
-          <p class="mt-1 max-w-[60ch] text-[12px] leading-relaxed text-steel-400">
+          <p class="mt-1 max-w-[60ch] text-[0.75rem] leading-relaxed text-steel-400">
             Works with newspapers, printouts and screenshots. For a photo, keep the page flat and well lit, with the whole grid in frame.
           </p>
 
@@ -285,8 +298,8 @@ async function copyShareLink() {
             @click="openHistory"
           >
             <ClockIcon class="size-4 shrink-0 text-steel-300" />
-            <span class="text-[11px] font-semibold uppercase tracking-[0.12em] text-steel-200">Recent puzzles</span>
-            <span class="tabular ml-auto text-[11px] text-steel-400">{{ historyEntries.length }}</span>
+            <span class="text-[0.6875rem] font-semibold uppercase tracking-[0.12em] text-steel-200">Recent puzzles</span>
+            <span class="tabular ml-auto text-[0.6875rem] text-steel-400">{{ historyEntries.length }}</span>
           </button>
         </section>
 
@@ -324,13 +337,13 @@ async function copyShareLink() {
           <h1
             ref="heading"
             tabindex="-1"
-            class="font-serif text-[22px] leading-tight text-plate-100 focus:outline-none"
+            class="font-serif text-[1.375rem] leading-tight text-plate-100 focus:outline-none"
           >
             Scanning your photo
           </h1>
           <button
             type="button"
-            class="pressable -mt-1 shrink-0 rounded-sm px-2 py-1 text-[10px] font-semibold uppercase tracking-[0.12em] text-steel-400 hover:bg-room-800 hover:text-steel-200"
+            class="pressable -mt-1 shrink-0 rounded-sm px-2 py-1 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-400 hover:bg-room-800 hover:text-steel-200"
             @click="resetApp"
           >
             Cancel
@@ -348,7 +361,7 @@ async function copyShareLink() {
           role="alert"
           class="mt-1 border border-reticle-600 bg-room-850 p-3"
         >
-          <p class="flex items-start gap-2 text-[12px] leading-relaxed text-plate-100">
+          <p class="flex items-start gap-2 text-[0.75rem] leading-relaxed text-plate-100">
             <span
               class="mt-1.5 size-1.5 shrink-0 rounded-full bg-reticle-500"
               aria-hidden="true"
@@ -357,7 +370,7 @@ async function copyShareLink() {
           </p>
           <button
             type="button"
-            class="pressable mt-2 h-9 rounded-sm bg-lamp-400 px-3 text-[10px] font-semibold uppercase tracking-[0.12em] text-ink-900 hover:bg-lamp-300"
+            class="pressable mt-2 h-9 rounded-sm bg-lamp-400 px-3 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-ink-900 hover:bg-lamp-300"
             @click="resetApp"
           >
             Try another photo
@@ -397,21 +410,22 @@ async function copyShareLink() {
       </section>
     </main>
 
-    <footer class="border-t border-room-700 bg-room-850">
-      <p class="mx-auto flex w-full max-w-[64rem] flex-wrap items-center gap-x-2 gap-y-1 px-4 py-4 text-[9px] uppercase tracking-[0.14em] text-steel-400 sm:px-6">
+    <footer class="safe-bottom border-t border-room-700 bg-room-850">
+      <p class="mx-auto flex w-full max-w-[64rem] flex-wrap items-center gap-x-2 gap-y-1 px-4 py-4 text-[0.5625rem] uppercase tracking-[0.14em] text-steel-400 sm:px-6">
         <span>the friendly puzzle scanner</span>
         <span aria-hidden="true">·</span>
         <span>
-          <a
-            class="text-steel-400 underline decoration-steel-600 underline-offset-2 hover:text-plate-100 hover:decoration-lamp-400"
-            href="https://github.com/danielroe/crossword.monster"
-          >made</a>
-          with ❤️ by
+          made with ❤️ by
           <a
             class="text-steel-400 underline decoration-steel-600 underline-offset-2 hover:text-plate-100 hover:decoration-lamp-400"
             href="https://roe.dev"
-          >me</a>
+          >daniel roe</a>
         </span>
+        <span aria-hidden="true">·</span>
+        <a
+          class="text-steel-400 underline decoration-steel-600 underline-offset-2 hover:text-plate-100 hover:decoration-lamp-400"
+          href="https://github.com/danielroe/crossword.monster"
+        >source</a>
       </p>
     </footer>
 
@@ -423,22 +437,22 @@ async function copyShareLink() {
     >
       <h2
         :id="historyTitleId"
-        class="font-serif text-[18px] leading-snug text-plate-100"
+        class="font-serif text-[1.125rem] leading-snug text-plate-100"
       >
         Recent puzzles
       </h2>
-      <p class="mt-1.5 text-[12px] leading-relaxed text-steel-300">
+      <p class="mt-1.5 text-[0.75rem] leading-relaxed text-steel-300">
         Puzzles opened on this device, with the letters you've filled in.
       </p>
 
       <ul
-        v-if="historyEntries.length"
+        v-if="historyOpened && historyEntries.length"
         class="mt-3 max-h-[60vh] overflow-y-auto border-t border-room-800 p-1.5"
       >
         <li
           v-for="entry in historyEntries"
           :key="entry.data"
-          class="flex items-center border-b border-room-800"
+          class="flex items-center border-b border-room-800 [contain-intrinsic-size:auto_3.5rem] [content-visibility:auto]"
         >
           <button
             type="button"
@@ -450,15 +464,15 @@ async function copyShareLink() {
               class="w-14 shrink-0 sm:w-16"
             />
             <span class="min-w-0">
-              <span class="tabular block text-[12px] font-semibold text-plate-100">{{ entry.cols }} × {{ entry.rows }}</span>
-              <span class="tabular mt-0.5 block text-[10px] uppercase tracking-[0.14em] text-steel-400">
+              <span class="tabular block text-[0.75rem] font-semibold text-plate-100">{{ entry.cols }} × {{ entry.rows }}</span>
+              <span class="tabular mt-0.5 block text-[0.625rem] uppercase tracking-[0.14em] text-steel-400">
                 {{ entry.filled === entry.total ? 'Complete' : `${entry.filled} of ${entry.total} filled` }}
               </span>
               <NuxtTime
                 :datetime="entry.updatedAt"
                 relative
                 numeric="auto"
-                class="mt-0.5 block text-[10px] text-steel-400"
+                class="mt-0.5 block text-[0.625rem] text-steel-400"
               />
             </span>
           </button>
@@ -473,8 +487,8 @@ async function copyShareLink() {
         </li>
       </ul>
       <p
-        v-else
-        class="mt-3 border-t border-room-800 pt-3 text-[12px] text-steel-400"
+        v-else-if="historyOpened"
+        class="mt-3 border-t border-room-800 pt-3 text-[0.75rem] text-steel-400"
       >
         Nothing here yet. Puzzles you scan or open are kept on this device.
       </p>
@@ -483,7 +497,7 @@ async function copyShareLink() {
         method="dialog"
         class="mt-4 flex justify-end"
       >
-        <button class="pressable h-9 rounded-sm px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-300 hover:bg-room-800">
+        <button class="pressable h-9 rounded-sm px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-steel-300 hover:bg-room-800">
           Done
         </button>
       </form>
@@ -497,19 +511,19 @@ async function copyShareLink() {
     >
       <h2
         :id="shareTitleId"
-        class="font-serif text-[18px] leading-snug text-plate-100"
+        class="font-serif text-[1.125rem] leading-snug text-plate-100"
       >
         Share this puzzle
       </h2>
       <p
         :id="shareHintId"
-        class="mt-1.5 text-[12px] leading-relaxed text-steel-300"
+        class="mt-1.5 text-[0.75rem] leading-relaxed text-steel-300"
       >
         Anyone with the link gets the grid and the clues, but not your answers.
       </p>
       <label
         for="share-link"
-        class="mt-4 block text-[10px] uppercase tracking-[0.14em] text-steel-400"
+        class="mt-4 block text-[0.625rem] uppercase tracking-[0.14em] text-steel-400"
       >
         Link
       </label>
@@ -521,12 +535,12 @@ async function copyShareLink() {
           autofocus
           :value="shareLink"
           :aria-describedby="shareHintId"
-          class="min-w-0 flex-1 rounded-l-sm border border-room-700 bg-room-900 px-2 py-1.5 text-base text-plate-100 focus-visible:outline-none sm:text-[12px]"
+          class="min-w-0 flex-1 rounded-l-sm border border-room-700 bg-room-900 px-2 py-1.5 text-base text-plate-100 focus-visible:outline-none sm:text-[0.75rem]"
           @focus="($event.target as HTMLInputElement).select()"
         >
         <button
           type="button"
-          class="pressable flex items-center gap-1.5 rounded-r-sm bg-lamp-400 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.1em] text-ink-900 hover:bg-lamp-300 focus-visible:outline-none"
+          class="pressable flex items-center gap-1.5 rounded-r-sm bg-lamp-400 px-3 py-1.5 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-ink-900 hover:bg-lamp-300 focus-visible:outline-none"
           @click="copyShareLink"
         >
           <DocumentDuplicateIcon class="size-4" />
@@ -537,7 +551,7 @@ async function copyShareLink() {
         method="dialog"
         class="mt-5 flex justify-end"
       >
-        <button class="pressable h-9 rounded-sm px-3 text-[11px] font-semibold uppercase tracking-[0.1em] text-steel-300 hover:bg-room-800">
+        <button class="pressable h-9 rounded-sm px-3 text-[0.6875rem] font-semibold uppercase tracking-[0.1em] text-steel-300 hover:bg-room-800">
           Done
         </button>
       </form>

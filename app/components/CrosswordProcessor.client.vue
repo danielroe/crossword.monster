@@ -15,6 +15,7 @@ const emit = defineEmits<{
 }>()
 
 const preview = useObjectUrl(() => props.image)
+const photoSize = shallowRef<{ width: number, height: number } | null>(null)
 const isProcessing = ref(false)
 const found = shallowRef<Extract<ScanProgress, { stage: 'detected' }> | null>(null)
 const reading = shallowRef<Extract<ScanProgress, { stage: 'reading' }> | null>(null)
@@ -117,6 +118,16 @@ async function processImage(image: Blob, signal: AbortSignal) {
   }
 }
 
+watch(preview, (url) => {
+  photoSize.value = null
+  if (!url) return
+  const image = new Image()
+  image.addEventListener('load', () => {
+    photoSize.value = { width: image.naturalWidth, height: image.naturalHeight }
+  })
+  image.src = url
+}, { immediate: true })
+
 watch(() => props.image, (image, _, onCleanup) => {
   const controller = new AbortController()
   onCleanup(() => controller.abort())
@@ -141,7 +152,9 @@ watch(() => props.image, (image, _, onCleanup) => {
               <img
                 :src="pageUrl"
                 alt="Your photo, straightened"
-                class="block max-h-[44vh] w-full object-contain"
+                :width="reading.size.width"
+                :height="reading.size.height"
+                class="block h-auto max-h-[44vh] w-full object-contain"
               >
               <svg
                 class="pointer-events-none absolute inset-0 size-full"
@@ -188,7 +201,9 @@ watch(() => props.image, (image, _, onCleanup) => {
               <img
                 :src="preview"
                 alt="Your photo"
-                class="block max-h-[44vh] w-full object-contain"
+                :width="photoSize?.width"
+                :height="photoSize?.height"
+                class="block h-auto max-h-[44vh] w-full object-contain"
               >
               <svg
                 v-if="found && outline"
@@ -237,7 +252,7 @@ watch(() => props.image, (image, _, onCleanup) => {
 
     <div
       v-if="isProcessing"
-      class="mt-3 flex items-baseline gap-2.5 text-[10px] uppercase tracking-[0.16em]"
+      class="mt-3 flex items-baseline gap-2.5 text-[0.625rem] uppercase tracking-[0.16em]"
     >
       <span
         class="size-1.5 shrink-0 translate-y-[-1px] self-center rounded-full bg-lamp-400"

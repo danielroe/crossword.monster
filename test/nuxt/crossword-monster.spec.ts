@@ -4,12 +4,13 @@ import CrosswordMonster from '~/components/CrosswordMonster.vue'
 
 async function mountGlint() {
   const wrapper = await mountSuspended(CrosswordMonster, { props: { size: 58, glint: true }, attachTo: document.body })
-  const glints = () => wrapper.findAll('.glint').map(glint => (glint.element as HTMLElement).style.transform)
+  const glints = () => wrapper.findAll('.glint').map(glint => (glint.element as HTMLElement).style.translate)
   return { wrapper, glints }
 }
 
 async function pointAt(clientX: number, clientY: number) {
   window.dispatchEvent(new PointerEvent('pointermove', { clientX, clientY }))
+  await new Promise<void>(resolve => requestAnimationFrame(() => resolve()))
   await nextTick()
 }
 
@@ -27,15 +28,16 @@ describe('CrosswordMonster', () => {
   it('moves both glints towards the pointer', async () => {
     const { wrapper, glints } = await mountGlint()
     const rest = glints()
+    expect(rest[0]).toMatch(/^-\d[\d.]*% -\d[\d.]*%$/)
 
     await pointAt(400, 0)
     const right = glints()
     expect(right).not.toEqual(rest)
     expect(right[0]).toBe(right[1])
-    expect(right[0]).toMatch(/^translate\(\d[\d.]*%, /)
+    expect(right[0]).toMatch(/^\d[\d.]*% /)
 
     await pointAt(-400, 0)
-    expect(glints()[0]).toMatch(/^translate\(-\d[\d.]*%, /)
+    expect(glints()[0]).toMatch(/^-\d[\d.]*% /)
     wrapper.unmount()
   })
 

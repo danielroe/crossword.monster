@@ -30,7 +30,7 @@ export default defineNuxtModule({
 if ('serviceWorker' in navigator) {
   const controlled = Boolean(navigator.serviceWorker.controller)
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (controlled) location.reload()
+    if (controlled) window.dispatchEvent(new Event('pwa:update-ready'))
   })
   navigator.serviceWorker.register('${nuxt.options.app.baseURL}sw.js')
 }
