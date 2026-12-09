@@ -97,10 +97,32 @@ test('paints the photograph in the board and clue lenses', async ({ page }) => {
   await clueLens.click()
   await expect.poll(() => painted('canvas[aria-label="Photographed clue"]')).toBe(true)
 
+  const storedParts = (scanKey: string) => page.evaluate(async (id) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('crossword_scans')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      return await Promise.all(['meta', 'images'].map(name => new Promise<number>((resolve, reject) => {
+        const request = db.transaction(name).objectStore(name).count(id)
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })))
+    }
+    finally {
+      db.close()
+    }
+  }, scanKey)
+
   await page.getByRole('button', { name: 'Fix grid' }).click()
   await page.getByRole('button', { name: 'Add top row' }).click()
   await page.getByRole('button', { name: 'Done' }).click()
   await expect(page.locator('.board > .cell')).toHaveCount(240)
+
+  const puzzleUrl = page.url()
+  const key = new URL(puzzleUrl).hash.slice(1)
+  await expect.poll(() => storedParts(key)).toEqual([1, 1])
 
   await page.reload()
   await expect(page.locator('.board > .cell')).toHaveCount(240)
@@ -110,37 +132,17 @@ test('paints the photograph in the board and clue lenses', async ({ page }) => {
   await expect.poll(() => painted('.solve-plate canvas')).toBe(true)
   await page.getByRole('button', { name: 'Cancel' }).click()
 
-  const puzzleUrl = page.url()
-  const key = new URL(puzzleUrl).hash.slice(1)
-  const storedParts = () => page.evaluate(async (scanKey) => {
-    const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('crossword_scans')
-      request.onsuccess = () => resolve(request.result)
-      request.onerror = () => reject(request.error)
-    })
-    try {
-      return await Promise.all(['meta', 'images'].map(name => new Promise<number>((resolve, reject) => {
-        const request = db.transaction(name).objectStore(name).count(scanKey)
-        request.onsuccess = () => resolve(request.result)
-        request.onerror = () => reject(request.error)
-      })))
-    }
-    finally {
-      db.close()
-    }
-  }, key)
-
-  await expect.poll(storedParts).toEqual([1, 1])
   await page.getByRole('button', { name: 'New puzzle' }).click()
   await page.getByRole('button', { name: /recent puzzles/i }).click()
   const dialog = page.getByRole('dialog', { name: 'Recent puzzles' })
   await dialog.getByRole('button', { name: 'Remove from history' }).click()
   await expect(dialog.getByText('Nothing here yet')).toBeVisible()
-  await expect.poll(storedParts).toEqual([0, 0])
+  await expect.poll(() => storedParts(key)).toEqual([0, 0])
   await dialog.getByRole('button', { name: 'Done' }).click()
 
   await page.goto(puzzleUrl)
   await page.getByRole('button', { name: 'Fix grid' }).click()
+  await expect(page.getByRole('heading', { name: 'Fix the grid' })).toBeVisible()
   await expect(boardLens).toHaveCount(0)
 })
 
