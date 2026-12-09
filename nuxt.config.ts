@@ -5,7 +5,6 @@ export default defineNuxtConfig({
   modules: [
     '@nuxt/eslint',
     '@nuxt/fonts',
-    '@nuxt/scripts',
     '@nuxt/test-utils/module',
     'vue-sonner/nuxt',
   ],

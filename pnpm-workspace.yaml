@@ -8,3 +8,10 @@ allowBuilds:
 minimumReleaseAgeExclude:
   - '@vue/language-core@3.4.1'
   - vue-tsc@3.4.1
+  - '@nuxt/kit-nightly@5.0.0-2612091253-773e8c9'
+  - '@nuxt/nitro-compat-nightly@5.0.0-2612091253-773e8c9'
+  - '@nuxt/nitro-server-nightly@5.0.0-2612091253-773e8c9'
+  - '@nuxt/schema-nightly@5.0.0-2612091253-773e8c9'
+  - '@nuxt/vite-builder-nightly@5.0.0-2612091253-773e8c9'
+  - '@nuxt/vite-server-nightly@5.0.0-2612091253-773e8c9'
+  - nuxt-nightly@5.0.0-2612091253-773e8c9
