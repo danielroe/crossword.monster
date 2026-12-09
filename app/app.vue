@@ -3,6 +3,8 @@ import { ArrowPathIcon, ClockIcon, DocumentDuplicateIcon, XMarkIcon } from '@her
 import { useClipboard, useObjectUrl } from '@vueuse/core'
 import { toast, Toaster } from 'vue-sonner'
 import type { Crossword, Grid } from '#shared/types/grid'
+import type { GridResize } from '~/utils/lens-transform'
+import { adjustScanSource } from '~/utils/lens-transform'
 import type { PuzzleHistoryEntry } from '~/utils/puzzle-history'
 
 const route = useRoute()
@@ -68,7 +70,7 @@ useSeoMeta({
 
 async function focusHeading() {
   await nextTick()
-  heading.value?.focus()
+  heading.value?.focus({ preventScroll: true })
 }
 
 function handleImageUpload(image: Blob) {
@@ -103,13 +105,19 @@ function clearState() {
   skipPlateIn.value = false
 }
 
-function saveGrid(grid: Grid) {
+function startEditing() {
+  skipPlateIn.value = true
+  editing.value = true
+}
+
+function saveGrid(grid: Grid, resize?: GridResize) {
   const current = crossword.value
   if (!current) return
 
   const clues = recheckClues(grid, current.clues)
+  const source = current.source && resize ? adjustScanSource(current.source, resize) : current.source
   saveGridProgress(grid, clues)
-  crossword.value = { ...current, grid, clues }
+  crossword.value = { ...current, grid, clues, source }
   updateUrlWithShareData(grid, clues)
   trackEvent({ name: 'grid edited' })
   replacePuzzleInHistory(current, { grid, clues })
@@ -118,6 +126,7 @@ function saveGrid(grid: Grid) {
 }
 
 function stopEditing() {
+  skipPlateIn.value = true
   editing.value = false
   focusHeading()
 }
@@ -393,6 +402,8 @@ async function copyShareLink() {
         <GridEditor
           v-if="editing"
           :grid="crossword.grid"
+          :photo-url="photoUrl"
+          :source="crossword.source"
           @save="saveGrid"
           @cancel="stopEditing"
         />
@@ -405,7 +416,7 @@ async function copyShareLink() {
           :source="crossword.source"
           :animate="!skipPlateIn"
           @share="shareCrossword"
-          @edit="editing = true"
+          @edit="startEditing"
         />
       </section>
     </main>

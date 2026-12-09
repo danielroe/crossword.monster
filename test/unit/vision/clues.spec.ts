@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { assignCellNumbers } from '../../../app/utils/grid-utils'
 import type { OcrLine, Slot } from '../../../app/vision/clues'
-import { attachHangingNumbers, gridSlots, mergeReadings, parseClues, readClues, resolveClue, toOcrLines, usableClues } from '../../../app/vision/clues'
+import { gridSlots, joinHangingNumbers, mergeReadings, parseClues, readClues, resolveClue, toOcrLines, usableClues } from '../../../app/vision/clues'
 import { expectedGrid } from './fixtures'
 
 const cellsFrom = (text: string) => text.split('\n').map(row => [...row].map(ch => ({ isBlack: ch === '#' })))
@@ -69,14 +69,26 @@ describe('parseClues', () => {
   it('should ignore text before the first header', () => {
     expect(parseClues([['12 Saturday Stumper', 'Across', '1 Skirt']])).toMatchObject([{ number: 1, text: 'Skirt' }])
   })
+
+  it('should combine bounding boxes across wrapped lines when given OCR lines', () => {
+    const [clue] = parseClues([[
+      { text: 'Across', bbox: { x0: 10, y0: 0, x1: 80, y1: 20 } },
+      { text: '1 First line', bbox: { x0: 10, y0: 30, x1: 200, y1: 50 } },
+      { text: 'second line (5)', bbox: { x0: 25, y0: 55, x1: 240, y1: 75 } },
+    ]])
+    expect(clue?.bbox).toEqual({ x0: 10, y0: 30, x1: 240, y1: 75 })
+  })
 })
 
-describe('attachHangingNumbers', () => {
+describe('joinHangingNumbers', () => {
   const line = (text: string, x0: number, y0: number): OcrLine => ({ text, bbox: { x0, y0, x1: x0 + 20, y1: y0 + 20 } })
 
-  it('should prefix each number to the text level with it', () => {
+  it('should prefix each number to the text level with it and combine their boxes', () => {
     const lines = [line('1', 0, 0), line('4', 0, 40), line('Country blokes (7)', 30, 2), line('Local doctor (3)', 30, 41)]
-    expect(attachHangingNumbers(lines)).toEqual(['1 Country blokes (7)', '4 Local doctor (3)'])
+    expect(joinHangingNumbers(lines)).toEqual([
+      { text: '1 Country blokes (7)', bbox: { x0: 0, y0: 0, x1: 50, y1: 22 } },
+      { text: '4 Local doctor (3)', bbox: { x0: 0, y0: 40, x1: 50, y1: 61 } },
+    ])
   })
 })
 
@@ -166,6 +178,30 @@ describe('readClues', () => {
       { pass: 1, passes: 2, variant: 'plain', rectangles: [left, right], index: 0 },
       { pass: 1, passes: 2, variant: 'plain', rectangles: [left, right], index: 1 },
     ])
+  })
+
+  it('should keep the bounding box from the winning OCR reading', async () => {
+    const firstBox = { x0: 10, y0: 30, x1: 180, y1: 50 }
+    const winningBox = { x0: 210, y0: 300, x1: 480, y1: 330 }
+    const result = await run([
+      [
+        { text: 'Across', bbox: firstBox },
+        { text: '1 Garbled (7)', bbox: firstBox },
+        { text: 'Down', bbox: firstBox },
+        { text: '1 Second (4)', bbox: firstBox },
+      ],
+      [
+        { text: 'Across', bbox: winningBox },
+        { text: '1 First (5)', bbox: winningBox },
+      ],
+    ])
+    expect(result.clues.find(c => c.direction === 'across')).toMatchObject({
+      number: 1,
+      text: 'First (5)',
+      verdict: 'ok',
+      source: 'plain/columns',
+      bbox: winningBox,
+    })
   })
 })
 

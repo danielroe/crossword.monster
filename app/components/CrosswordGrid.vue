@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, ShareIcon, TrashIcon } from '@heroicons/vue/24/outline'
-import { useEventListener, useFocus, useMediaQuery, usePreferredReducedMotion } from '@vueuse/core'
+import { useEventListener, useFocus, useMediaQuery, usePreferredReducedMotion, useResizeObserver } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { Cell, Clue, Grid, ScanSource } from '#shared/types/grid'
-import { cellPatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
+import type { PatchTransform } from '~/utils/lens-transform'
+import { cellPatchTransform, cluePatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
 
 type Direction = 'across' | 'down'
 
@@ -34,6 +35,7 @@ const clearTitleId = useId()
 const selectedCell = shallowRef<Cell | null>(null)
 const direction = ref<Direction>('across')
 const lensOn = ref(false)
+const clueLensOn = ref(false)
 
 const rows = computed(() => props.grid.length)
 const cols = computed(() => props.grid[0]?.length ?? 0)
@@ -153,7 +155,22 @@ const inputStyle = computed(() => {
 
 const photo = shallowRef<HTMLImageElement | null>(null)
 const lensCanvas = useTemplateRef('lensCanvas')
+const clueLensCanvas = useTemplateRef('clueLensCanvas')
 const lensAvailable = computed(() => !!props.source && !!photo.value)
+const hasClueLensControl = computed(() => !!props.photoUrl && !!props.source?.clues && Object.keys(props.source.clues).length > 0)
+const currentClueSource = computed(() => {
+  if (!currentWordNumber.value || !props.source?.clues) return undefined
+  return props.source.clues[`${currentWordNumber.value}-${direction.value}`]
+})
+
+const clueCanvasStyle = computed(() => {
+  const clue = currentClueSource.value
+  if (!clue) return undefined
+  return {
+    aspectRatio: `${clue.aspect}`,
+    width: `min(100%, calc(7rem * ${clue.aspect}))`,
+  }
+})
 
 const loupeStyle = computed(() => {
   const cell = selectedCell.value
@@ -163,6 +180,28 @@ const loupeStyle = computed(() => {
     top: `${((cell.row + 0.5) / rows.value) * 100}%`,
   }
 })
+
+function paintPatch(canvas: HTMLCanvasElement, image: HTMLImageElement, width: number, height: number, transform: PatchTransform) {
+  const matrix = patchCanvasMatrix(transform)
+  if (!matrix) return
+
+  const ratio = Math.min(window.devicePixelRatio || 1, 3)
+  const targetWidth = Math.round(width * ratio)
+  const targetHeight = Math.round(height * ratio)
+  if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
+    canvas.width = targetWidth
+    canvas.height = targetHeight
+  }
+
+  const context = canvas.getContext('2d')
+  if (!context) return
+
+  context.setTransform(1, 0, 0, 1, 0, 0)
+  context.clearRect(0, 0, canvas.width, canvas.height)
+  context.setTransform(...matrix.map(value => value * ratio) as [number, number, number, number, number, number])
+  context.imageSmoothingQuality = 'high'
+  context.drawImage(image, 0, 0)
+}
 
 function drawLens() {
   const canvas = lensCanvas.value
@@ -181,32 +220,33 @@ function drawLens() {
     imageWidth: image.naturalWidth,
     imageHeight: image.naturalHeight,
   })
-  if (!transform) return
-  const matrix = patchCanvasMatrix(transform)
-  if (!matrix) return
+  if (transform) paintPatch(canvas, image, size, size, transform)
+}
 
-  const ratio = Math.min(window.devicePixelRatio || 1, 3)
-  const targetWidth = Math.round(size * ratio)
-  const targetHeight = Math.round(size * ratio)
-  if (canvas.width !== targetWidth || canvas.height !== targetHeight) {
-    canvas.width = targetWidth
-    canvas.height = targetHeight
-  }
+function drawClueLens() {
+  const canvas = clueLensCanvas.value
+  const image = photo.value
+  const clue = currentClueSource.value
+  if (!canvas || !image || !clue) return
 
-  const context = canvas.getContext('2d')
-  if (!context) return
-
-  context.setTransform(1, 0, 0, 1, 0, 0)
-  context.clearRect(0, 0, canvas.width, canvas.height)
-  context.setTransform(...matrix.map(value => value * ratio) as [number, number, number, number, number, number])
-  context.imageSmoothingQuality = 'high'
-  context.drawImage(image, 0, 0)
+  const width = canvas.clientWidth
+  const height = canvas.clientHeight
+  if (!width || !height) return
+  const transform = cluePatchTransform({
+    clue,
+    width,
+    height,
+    imageWidth: image.naturalWidth,
+    imageHeight: image.naturalHeight,
+  })
+  if (transform) paintPatch(canvas, image, width, height, transform)
 }
 
 watch(() => props.photoUrl, (url) => {
   if (!url) {
     photo.value = null
     lensOn.value = false
+    clueLensOn.value = false
     return
   }
   const image = new Image()
@@ -222,10 +262,27 @@ watch([lensOn, selectedCell, photo], async () => {
   drawLens()
 })
 
+watch([clueLensOn, currentClueSource, photo], async () => {
+  if (!clueLensOn.value) return
+  await nextTick()
+  drawClueLens()
+})
+
+useResizeObserver(clueLensCanvas, () => {
+  if (clueLensOn.value) drawClueLens()
+})
+
 function toggleLens() {
   if (!lensAvailable.value) return
   if (!lensOn.value && !selectedCell.value) select(whiteCells.value[0])
   lensOn.value = !lensOn.value
+}
+
+function toggleClueLens() {
+  if (!photo.value || !hasClueLensControl.value) return
+  if (!clueLensOn.value && !selectedCell.value) select(whiteCells.value[0])
+  if (!clueLensOn.value && !currentClueSource.value) return
+  clueLensOn.value = !clueLensOn.value
 }
 
 const storageKey = computed(() => generateGridHash(props.grid, props.clues))
@@ -640,6 +697,7 @@ function handleClearDialogClose() {
       <section
         :id="clueId"
         class="solve-clue clue-bar border border-room-700 bg-room-850 lg:px-3.5 lg:pb-3 lg:pt-2"
+        :class="{ 'has-clue-lens': hasClueLensControl }"
         aria-live="polite"
         aria-atomic="true"
       >
@@ -663,6 +721,24 @@ function handleClearDialogClose() {
             class="tabular ml-auto text-steel-400"
           >{{ cluePosition.index }} of {{ cluePosition.total }}</span>
         </div>
+        <button
+          v-if="hasClueLensControl"
+          type="button"
+          class="clue-lens pressable flex items-center justify-center hover:bg-room-800 disabled:opacity-40 lg:size-8 lg:rounded-sm lg:border"
+          :class="clueLensOn
+            ? 'bg-room-800 text-lamp-300 lg:border-lamp-500/60'
+            : 'text-steel-300 lg:border-room-700'"
+          aria-label="Compare clue with photo"
+          :aria-pressed="clueLensOn"
+          :disabled="!photo || (!clueLensOn && !!selectedCell && !currentClueSource)"
+          @mousedown.prevent
+          @click="toggleClueLens"
+        >
+          <MagnifyingGlassIcon
+            class="size-4"
+            aria-hidden="true"
+          />
+        </button>
         <button
           type="button"
           class="clue-prev pressable flex items-center justify-center text-steel-300 hover:bg-room-800 disabled:opacity-40 lg:size-8 lg:rounded-sm lg:border lg:border-room-700"
@@ -707,6 +783,18 @@ function handleClearDialogClose() {
             Select a cell to see its clue.
           </template>
         </p>
+        <div
+          v-if="clueLensOn && currentClueSource"
+          class="clue-photo mx-2 mb-2 overflow-hidden rounded-xs border border-lamp-500/50 bg-plate-50 p-1 lg:mx-0 lg:mb-0 lg:mt-2"
+        >
+          <canvas
+            ref="clueLensCanvas"
+            class="mx-auto block max-h-28 max-w-full"
+            :style="clueCanvasStyle"
+            role="img"
+            aria-label="Photographed clue"
+          />
+        </div>
       </section>
 
       <SolveKeypad
@@ -794,7 +882,7 @@ function handleClearDialogClose() {
           <li>Tap a cell to select it. Tap it again to switch between across and down.</li>
           <li>Type to fill in answers. Arrow keys move, and Space switches direction.</li>
           <li>Tab or Enter goes to the next clue, and Shift+Tab to the previous one. Backspace erases, and Delete clears a cell.</li>
-          <li>A red outline on a cell, or a red dot by a clue, means the scan may have misread it. Turn on the lens to compare with your photo.</li>
+          <li>A red outline on a cell, or a red dot by a clue, means the scan may have misread it. Turn on the lens on the grid or the clue to compare with your photo.</li>
         </ul>
       </details>
     </div>

@@ -15,12 +15,20 @@ export interface Enumeration {
   inferred?: boolean
 }
 
+export interface BBox {
+  x0: number
+  y0: number
+  x1: number
+  y1: number
+}
+
 export interface ParsedClue {
   number: number
   direction: Direction
   text: string
   /** Every bracketed enumeration in the text, to be checked against slot lengths. */
   enumerations: Enumeration[]
+  bbox?: BBox
 }
 
 export interface Slot {
@@ -47,11 +55,12 @@ export interface ResolvedClue {
   verdict: Verdict
   /** The OCR pass the clue was taken from. */
   source: string
+  bbox?: BBox
 }
 
 export interface OcrLine {
   text: string
-  bbox: { x0: number, y0: number, x1: number, y1: number }
+  bbox: BBox
 }
 
 interface TesseractBlock {
@@ -98,14 +107,22 @@ export function gridSlots(cells: { isBlack: boolean }[][]): Slot[] {
   return slots
 }
 
+function unionBBox(a: BBox, b: BBox): BBox {
+  return {
+    x0: Math.min(a.x0, b.x0),
+    y0: Math.min(a.y0, b.y0),
+    x1: Math.max(a.x1, b.x1),
+    y1: Math.max(a.y1, b.y1),
+  }
+}
+
 /**
  * Joins clue numbers set in their own column to the text line level with
- * them. Such layouts come back from OCR as a block of number-only lines
- * followed by the text.
+ * them, keeping the combined bounding box.
  */
-export function attachHangingNumbers(lines: OcrLine[]): string[] {
+export function joinHangingNumbers(lines: OcrLine[]): OcrLine[] {
   const isNumber = (l: OcrLine) => /^\d{1,3}$/.test(l.text)
-  const texts = lines.map(l => l.text)
+  const merged = lines.map(l => ({ text: l.text, bbox: { ...l.bbox } }))
   const used = new Set<number>()
   lines.forEach((n, ni) => {
     if (!isNumber(n)) return
@@ -118,12 +135,14 @@ export function attachHangingNumbers(lines: OcrLine[]): string[] {
         && Math.abs(t.bbox.y0 - n.bbox.y0) < 0.6 * h)
       .sort((a, b) => a.t.bbox.x0 - b.t.bbox.x0)[0]
     if (target) {
-      texts[target.ti] = `${n.text} ${texts[target.ti]}`
+      const entry = merged[target.ti]!
+      entry.text = `${n.text} ${entry.text}`
+      entry.bbox = unionBBox(entry.bbox, n.bbox)
       used.add(target.ti)
       used.add(ni)
     }
   })
-  return texts.filter((_, i) => !used.has(i) || !isNumber(lines[i]!))
+  return merged.filter((_, i) => !used.has(i) || !isNumber(lines[i]!))
 }
 
 /**
@@ -132,14 +151,16 @@ export function attachHangingNumbers(lines: OcrLine[]): string[] {
  * regions are not necessarily in reading order. A missing Down header is
  * inferred where numbering restarts at the first down entry.
  */
-export function parseClues(regions: string[][], slots: Slot[] | null = null): ParsedClue[] {
+export function parseClues(regions: (string | OcrLine)[][], slots: Slot[] | null = null): ParsedClue[] {
   const firstDown = Math.min(...(slots ?? []).filter(s => s.direction === 'down').map(s => s.number), slots ? Infinity : 1)
   const clues: ParsedClue[] = []
   let direction: Direction | null = null
   for (const lines of regions) {
     let current: ParsedClue | null = null
     const last = { across: 0, down: 0 }
-    for (const raw of lines) {
+    for (const item of lines) {
+      const raw = typeof item === 'string' ? item : item.text
+      const bbox = typeof item === 'string' ? undefined : item.bbox
       let line = raw.replace(/^[|\s,.'‘’`*•]+/, '')
       const header = /^(across|down)\b[:\s]*(.*)$/i.exec(line)
       if (header) {
@@ -155,12 +176,13 @@ export function parseClues(regions: string[][], slots: Slot[] | null = null): Pa
         direction = 'down'
       }
       if (start && n > last[direction] && n < last[direction] + 40) {
-        current = { number: n, direction, text: start[2]!, enumerations: [] }
+        current = { number: n, direction, text: start[2]!, enumerations: [], ...(bbox ? { bbox: { ...bbox } } : {}) }
         clues.push(current)
         last[direction] = n
       }
       else if (current) {
         current.text += ` ${line}`
+        if (bbox) current.bbox = current.bbox ? unionBBox(current.bbox, bbox) : { ...bbox }
       }
     }
   }
@@ -209,7 +231,7 @@ export function resolveClue(clue: ParsedClue, slots: Slot[] | null, source = '')
         : !enumeration
             ? 'no-enumeration'
             : enumeration.length === slot.length ? 'ok' : 'length-mismatch'
-  return { number: clue.number, direction: clue.direction, text, enumeration, verdict, source }
+  return { number: clue.number, direction: clue.direction, text, enumeration, verdict, source, ...(clue.bbox ? { bbox: clue.bbox } : {}) }
 }
 
 const RANK: Record<Verdict, number> = { 'ok': 3, 'unchecked': 2, 'no-enumeration': 2, 'length-mismatch': 1, 'no-slot': 0 }
@@ -298,10 +320,10 @@ export async function readClues({ slots, partitions, page, recognise, onRegion }
     if (!images.has(variant)) images.set(variant, page(variant))
     const image = await images.get(variant)!
     const rectangles = partitions[partition]!
-    const regions: string[][] = []
+    const regions: OcrLine[][] = []
     for (const [index, rectangle] of rectangles.entries()) {
       onRegion?.({ pass: readings.length + 1, passes: plan.length, variant, rectangles, index })
-      regions.push(attachHangingNumbers(await recognise(image, rectangle)))
+      regions.push(joinHangingNumbers(await recognise(image, rectangle)))
     }
     readings.push({ source: `${variant}/${partition}`, clues: parseClues(regions, slots) })
     clues = mergeReadings(readings, slots)

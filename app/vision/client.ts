@@ -1,11 +1,12 @@
 import type { ReadRegion, ResolvedClue } from './clues'
 import { gridSlots, readClues, toOcrLines, usableClues } from './clues'
+import type { Mat3 } from './geometry'
 import type { DetectedGrid } from './grid'
 import type { Rect } from './page'
 import { loadDictionary } from './spelling'
 import type { Envelope, Size, VisionRequest, VisionResponse } from './worker'
 
-export { isEnumerated } from './clues'
+export { gridSlots, isEnumerated } from './clues'
 
 export type ScanProgress
   = | { stage: 'detecting' }
@@ -17,6 +18,8 @@ export interface CrosswordScan {
   clues: ResolvedClue[]
   /** Size of the image as the worker decoded it, which is the space `grid.corners` is measured in. */
   image: { width: number, height: number }
+  /** Homography mapping rectified clue-sheet pixels back to decoded image pixels. */
+  sourceFromTarget?: Mat3
 }
 
 function connect(worker: Worker) {
@@ -123,5 +126,5 @@ async function scan(vision: Worker, ocrReady: ReturnType<typeof createOcr>, dict
     },
     onRegion: region => onProgress({ stage: 'reading', page: pages.get(region.variant)!, size: analysed.pageSize, grid: analysed.pageGrid, region }),
   })
-  return { grid: analysed.grid, clues: usableClues(clues, slots), image: analysed.imageSize }
+  return { grid: analysed.grid, clues: usableClues(clues, slots), image: analysed.imageSize, sourceFromTarget: analysed.sourceFromTarget }
 }

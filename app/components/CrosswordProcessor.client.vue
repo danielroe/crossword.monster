@@ -3,6 +3,7 @@ import { useObjectUrl } from '@vueuse/core'
 import type { Clue, Crossword, ScanSource } from '#shared/types/grid'
 import type { ScanProgress } from '~/vision/client'
 import type { Point } from '~/vision/geometry'
+import { buildClueSources } from '~/utils/lens-transform'
 import { applyHomography, perspectiveTransform } from '~/vision/geometry'
 
 const props = defineProps<{
@@ -76,7 +77,7 @@ async function processImage(image: Blob, signal: AbortSignal) {
   reading.value = null
 
   try {
-    const { isEnumerated, scanCrossword } = await import('~/vision/client')
+    const { gridSlots, isEnumerated, scanCrossword } = await import('~/vision/client')
     const scan = await scanCrossword(image, (progress) => {
       if (progress.stage === 'detected') found.value = progress
       else if (progress.stage === 'reading') reading.value = progress
@@ -100,10 +101,18 @@ async function processImage(image: Blob, signal: AbortSignal) {
         text,
         uncertain: verdict === 'length-mismatch' || (verdict === 'no-enumeration' && enumerated),
       }))
+    const clueSources = buildClueSources({
+      clues: scan.clues,
+      slots: gridSlots(scan.grid.cells),
+      sourceFromTarget: scan.sourceFromTarget,
+      imageWidth: scan.image.width,
+      imageHeight: scan.image.height,
+    })
     const source: ScanSource = {
       corners: scan.grid.corners.map(([x, y]) => [x / scan.image.width, y / scan.image.height]),
       rows: scan.grid.rows,
       cols: scan.grid.cols,
+      ...(clueSources ? { clues: clueSources } : {}),
     }
 
     emit('processed', { grid, clues, source })
