@@ -3,8 +3,7 @@ import { ChevronLeftIcon, ChevronRightIcon, MagnifyingGlassIcon, ShareIcon, Tras
 import { useEventListener, useFocus, useMediaQuery, usePreferredReducedMotion, useResizeObserver } from '@vueuse/core'
 import { toast } from 'vue-sonner'
 import type { Cell, Clue, Grid, ScanSource } from '#shared/types/grid'
-import type { PatchTransform } from '~/utils/lens-transform'
-import { cellPatchTransform, cluePatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
+import { cluePatchTransform, patchCanvasMatrix } from '~/utils/lens-transform'
 
 type Direction = 'across' | 'down'
 
@@ -34,7 +33,6 @@ const clearTitleId = useId()
 
 const selectedCell = shallowRef<Cell | null>(null)
 const direction = ref<Direction>('across')
-const lensOn = ref(false)
 const clueLensOn = ref(false)
 
 const rows = computed(() => props.grid.length)
@@ -154,9 +152,7 @@ const inputStyle = computed(() => {
 })
 
 const photo = shallowRef<HTMLImageElement | null>(null)
-const lensCanvas = useTemplateRef('lensCanvas')
 const clueLensCanvas = useTemplateRef('clueLensCanvas')
-const lensAvailable = computed(() => !!props.source && !!photo.value)
 const hasClueLensControl = computed(() => !!props.photoUrl && !!props.source?.clues && Object.keys(props.source.clues).length > 0)
 const currentClueSource = computed(() => {
   if (!currentWordNumber.value || !props.source?.clues) return undefined
@@ -172,16 +168,23 @@ const clueCanvasStyle = computed(() => {
   }
 })
 
-const loupeStyle = computed(() => {
-  const cell = selectedCell.value
-  if (!cell) return undefined
-  return {
-    left: `${((cell.col + 0.5) / cols.value) * 100}%`,
-    top: `${((cell.row + 0.5) / rows.value) * 100}%`,
-  }
-})
+function drawClueLens() {
+  const canvas = clueLensCanvas.value
+  const image = photo.value
+  const clue = currentClueSource.value
+  if (!canvas || !image || !clue) return
 
-function paintPatch(canvas: HTMLCanvasElement, image: HTMLImageElement, width: number, height: number, transform: PatchTransform) {
+  const width = canvas.clientWidth
+  const height = canvas.clientHeight
+  if (!width || !height) return
+  const transform = cluePatchTransform({
+    clue,
+    width,
+    height,
+    imageWidth: image.naturalWidth,
+    imageHeight: image.naturalHeight,
+  })
+  if (!transform) return
   const matrix = patchCanvasMatrix(transform)
   if (!matrix) return
 
@@ -203,49 +206,9 @@ function paintPatch(canvas: HTMLCanvasElement, image: HTMLImageElement, width: n
   context.drawImage(image, 0, 0)
 }
 
-function drawLens() {
-  const canvas = lensCanvas.value
-  const image = photo.value
-  const source = props.source
-  const cell = selectedCell.value
-  if (!canvas || !image || !source || !cell) return
-
-  const size = canvas.clientWidth
-  if (!size) return
-  const transform = cellPatchTransform({
-    source,
-    row: cell.row,
-    col: cell.col,
-    size,
-    imageWidth: image.naturalWidth,
-    imageHeight: image.naturalHeight,
-  })
-  if (transform) paintPatch(canvas, image, size, size, transform)
-}
-
-function drawClueLens() {
-  const canvas = clueLensCanvas.value
-  const image = photo.value
-  const clue = currentClueSource.value
-  if (!canvas || !image || !clue) return
-
-  const width = canvas.clientWidth
-  const height = canvas.clientHeight
-  if (!width || !height) return
-  const transform = cluePatchTransform({
-    clue,
-    width,
-    height,
-    imageWidth: image.naturalWidth,
-    imageHeight: image.naturalHeight,
-  })
-  if (transform) paintPatch(canvas, image, width, height, transform)
-}
-
 watch(() => props.photoUrl, (url) => {
   if (!url) {
     photo.value = null
-    lensOn.value = false
     clueLensOn.value = false
     return
   }
@@ -256,12 +219,6 @@ watch(() => props.photoUrl, (url) => {
   image.src = url
 }, { immediate: true })
 
-watch([lensOn, selectedCell, photo], async () => {
-  if (!lensOn.value) return
-  await nextTick()
-  drawLens()
-})
-
 watch([clueLensOn, currentClueSource, photo], async () => {
   if (!clueLensOn.value) return
   await nextTick()
@@ -271,12 +228,6 @@ watch([clueLensOn, currentClueSource, photo], async () => {
 useResizeObserver(clueLensCanvas, () => {
   if (clueLensOn.value) drawClueLens()
 })
-
-function toggleLens() {
-  if (!lensAvailable.value) return
-  if (!lensOn.value && !selectedCell.value) select(whiteCells.value[0])
-  lensOn.value = !lensOn.value
-}
 
 function toggleClueLens() {
   if (!photo.value || !hasClueLensControl.value) return
@@ -630,50 +581,12 @@ function handleClearDialogClose() {
                   @keydown="handleKeydown"
                   @input="handleInput"
                 >
-
-                <div
-                  v-if="lensOn && loupeStyle"
-                  class="loupe pointer-events-none absolute z-30"
-                  :style="loupeStyle"
-                  aria-hidden="true"
-                >
-                  <canvas
-                    ref="lensCanvas"
-                    class="size-full"
-                  />
-                </div>
               </div>
             </div>
           </PlatePanel>
         </div>
 
-        <div class="mt-1 flex items-center justify-between gap-3">
-          <button
-            v-if="source && photoUrl"
-            type="button"
-            role="switch"
-            class="pressable -ml-2 flex items-center gap-2 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] hover:bg-room-800 disabled:opacity-45"
-            :class="lensOn ? 'text-lamp-300' : 'text-steel-200'"
-            :aria-checked="lensOn"
-            :disabled="!lensAvailable"
-            @click="toggleLens"
-          >
-            <span
-              class="relative h-4 w-[30px] rounded-full ring-1 ring-inset"
-              :class="lensOn ? 'bg-lamp-400 ring-lamp-400' : 'bg-room-700 ring-steel-600'"
-              aria-hidden="true"
-            >
-              <span
-                class="absolute left-0.5 top-0.5 size-3 rounded-full motion-safe:transition-transform motion-safe:duration-150"
-                :class="lensOn ? 'translate-x-3.5 bg-ink-900' : 'bg-steel-300'"
-              />
-            </span>
-            <MagnifyingGlassIcon
-              class="size-4"
-              aria-hidden="true"
-            />
-            Lens
-          </button>
+        <div class="mt-1 flex items-center justify-end gap-3">
           <button
             type="button"
             class="pressable -mr-2 ml-auto shrink-0 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-300 hover:bg-room-800 hover:text-steel-200"
@@ -882,7 +795,7 @@ function handleClearDialogClose() {
           <li>Tap a cell to select it. Tap it again to switch between across and down.</li>
           <li>Type to fill in answers. Arrow keys move, and Space switches direction.</li>
           <li>Tab or Enter goes to the next clue, and Shift+Tab to the previous one. Backspace erases, and Delete clears a cell.</li>
-          <li>A red outline on a cell, or a red dot by a clue, means the scan may have misread it. Turn on the lens on the grid or the clue to compare with your photo.</li>
+          <li>A red outline on a cell, or a red dot by a clue, means the scan may have misread it. Use Fix grid to check cells against your photo, or the clue lens to compare a clue.</li>
         </ul>
       </details>
     </div>
@@ -968,32 +881,5 @@ function handleClearDialogClose() {
   /* Sized against the board, not the root font size: a cell is a fixed lattice unit, so a
      number that grows with the page would overflow it. */
   font-size: min(max(8px, calc(100cqi / var(--cols) * 0.26)), calc(100cqi / var(--cols) * 0.6));
-}
-
-.loupe {
-  width: 8.5rem;
-  height: 8.5rem;
-  margin-left: -4.25rem;
-  margin-top: -4.25rem;
-  overflow: hidden;
-  border-radius: 999px;
-  background: var(--color-plate-50);
-  box-shadow:
-    0 0 0 2px var(--color-lamp-400),
-    0 0 0 8px rgb(230 169 79 / 0.12),
-    0 14px 30px -14px rgb(4 8 10 / 0.9);
-}
-
-/* Frames the cell inside the lens, at the lens's 2.4-cell width. */
-.loupe::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: calc(100% / 2.4);
-  height: calc(100% / 2.4);
-  translate: -50% -50%;
-  border: 1px solid rgb(207 143 54 / 0.8);
-  border-radius: 1px;
 }
 </style>

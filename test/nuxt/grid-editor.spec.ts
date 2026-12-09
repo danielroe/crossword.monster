@@ -123,6 +123,12 @@ describe('GridEditor', () => {
       const wrapper = await mountSuspended(GridEditor, { props: { grid, source, photoUrl: 'blob:photo' } })
       const lens = wrapper.get('[role="switch"]')
       expect(lens.text()).toBe('Lens')
+      expect(lens.attributes('aria-checked')).toBe('true')
+      expect(wrapper.find('canvas').exists()).toBe(true)
+      expect(wrapper.findAll('.cell-number')).toHaveLength(0)
+      expect(wrapper.findAll('.board > button')[4]!.classes()).toContain('lens-black')
+
+      await lens.trigger('click')
       expect(lens.attributes('aria-checked')).toBe('false')
       expect(wrapper.find('canvas').exists()).toBe(false)
       expect(wrapper.findAll('.cell-number').length).toBeGreaterThan(0)
@@ -130,8 +136,6 @@ describe('GridEditor', () => {
       await lens.trigger('click')
       expect(lens.attributes('aria-checked')).toBe('true')
       expect(wrapper.find('canvas').exists()).toBe(true)
-      expect(wrapper.findAll('.cell-number')).toHaveLength(0)
-      expect(wrapper.findAll('.board > button')[4]!.classes()).toContain('lens-black')
 
       await wrapper.setProps({ photoUrl: null })
       expect(wrapper.find('canvas').exists()).toBe(false)

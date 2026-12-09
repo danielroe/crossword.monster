@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowPathIcon, ClockIcon, DocumentDuplicateIcon, XMarkIcon } from '@heroicons/vue/24/outline'
+import { ClockIcon, DocumentDuplicateIcon, SquaresPlusIcon, XMarkIcon } from '@heroicons/vue/24/outline'
 import { useClipboard, useObjectUrl } from '@vueuse/core'
 import { toast, Toaster } from 'vue-sonner'
 import type { Crossword, Grid } from '#shared/types/grid'
@@ -286,7 +286,7 @@ async function copyShareLink() {
             class="pressable flex items-center gap-1.5 rounded-sm border border-room-700 bg-room-800 px-2.5 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] text-steel-200 hover:bg-room-700"
             @click="resetApp"
           >
-            <ArrowPathIcon class="size-3.5" />
+            <SquaresPlusIcon class="size-3.5" />
             <span class="sr-only sm:not-sr-only">New puzzle</span>
           </button>
         </div>

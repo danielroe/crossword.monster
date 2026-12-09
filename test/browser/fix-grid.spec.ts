@@ -77,10 +77,11 @@ test('paints the photograph in the board and clue lenses', async ({ page }) => {
     return opaque > 100 && dark > 10 && light > 10
   })
 
+  await expect(page.getByRole('switch', { name: 'Lens' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Fix grid' }).click()
   const boardLens = page.getByRole('switch', { name: 'Lens' })
   await expect(boardLens).toBeEnabled()
-  await boardLens.click()
+  await expect(boardLens).toHaveAttribute('aria-checked', 'true')
   await expect.poll(() => painted('.solve-plate canvas')).toBe(true)
   await page.getByRole('button', { name: 'Cancel' }).click()
 
@@ -91,7 +92,6 @@ test('paints the photograph in the board and clue lenses', async ({ page }) => {
   await expect.poll(() => painted('canvas[aria-label="Photographed clue"]')).toBe(true)
 
   await page.reload()
-  await expect(page.getByRole('switch', { name: 'Lens' })).toBeEnabled()
   await page.locator('.board > .cell').first().click()
   await expect(clueLens).toBeEnabled()
   await clueLens.click()
@@ -106,7 +106,7 @@ test('paints the photograph in the board and clue lenses', async ({ page }) => {
   await expect(page.locator('.board > .cell')).toHaveCount(240)
   await page.getByRole('button', { name: 'Fix grid' }).click()
   await expect(boardLens).toBeEnabled()
-  await boardLens.click()
+  await expect(boardLens).toHaveAttribute('aria-checked', 'true')
   await expect.poll(() => painted('.solve-plate canvas')).toBe(true)
   await page.getByRole('button', { name: 'Cancel' }).click()
 
@@ -137,7 +137,9 @@ test('paints the photograph in the board and clue lenses', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Remove from history' }).click()
   await expect(dialog.getByText('Nothing here yet')).toBeVisible()
   await expect.poll(storedParts).toEqual([0, 0])
+  await dialog.getByRole('button', { name: 'Done' }).click()
 
   await page.goto(puzzleUrl)
-  await expect(page.getByRole('switch', { name: 'Lens' })).toHaveCount(0)
+  await page.getByRole('button', { name: 'Fix grid' }).click()
+  await expect(boardLens).toHaveCount(0)
 })

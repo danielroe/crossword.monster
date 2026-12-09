@@ -339,7 +339,7 @@ describe('CrosswordGrid', () => {
     },
   )
 
-  it('offers the lens as a switch only when the scan photo is present', async () => {
+  it('does not show a grid lens switch in solve mode and hides the clue lens without clue regions', async () => {
     const source: ScanSource = { corners: [[0, 0], [1, 0], [1, 1], [0, 1]], rows: 3, cols: 3 }
     const shared = await mountGrid(defaultPattern, { source })
     expect(shared.wrapper.find('[role="switch"]').exists()).toBe(false)
@@ -347,9 +347,7 @@ describe('CrosswordGrid', () => {
     shared.wrapper.unmount()
 
     const scanned = await mountGrid(defaultPattern, { source, photoUrl: 'blob:photo' })
-    const lens = scanned.wrapper.get('[role="switch"]')
-    expect(lens.text()).toBe('Lens')
-    expect(lens.attributes('aria-checked')).toBe('false')
+    expect(scanned.wrapper.find('[role="switch"]').exists()).toBe(false)
     expect(scanned.wrapper.find('button[aria-label="Compare clue with photo"]').exists()).toBe(false)
     scanned.wrapper.unmount()
   })

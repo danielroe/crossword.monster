@@ -29,7 +29,7 @@ const originalCols = props.grid[0]?.length ?? 0
 const draft = ref(props.grid.map(row => row.map(({ number: _, ...cell }): Cell => ({ ...cell }))))
 const rowOffset = ref(0)
 const colOffset = ref(0)
-const lensOn = ref(false)
+const lensOn = ref(true)
 const photo = shallowRef<HTMLImageElement | null>(null)
 const boardLensCanvas = useTemplateRef('boardLensCanvas')
 
@@ -152,6 +152,7 @@ const activeSource = computed(() => (
 ))
 
 const lensAvailable = computed(() => !!activeSource.value && !!photo.value)
+const showLens = computed(() => lensOn.value && lensAvailable.value)
 
 function drawBoardLens() {
   const canvas = boardLensCanvas.value
@@ -204,7 +205,6 @@ function drawBoardLens() {
 watch(() => props.photoUrl, (url) => {
   if (!url) {
     photo.value = null
-    lensOn.value = false
     return
   }
   const image = new Image()
@@ -214,14 +214,14 @@ watch(() => props.photoUrl, (url) => {
   image.src = url
 }, { immediate: true })
 
-watch([lensOn, activeSource, photo], async () => {
-  if (!lensOn.value) return
+watch([showLens, activeSource, photo], async () => {
+  if (!showLens.value) return
   await nextTick()
   drawBoardLens()
 })
 
 useResizeObserver(boardLensCanvas, () => {
-  if (lensOn.value) drawBoardLens()
+  if (showLens.value) drawBoardLens()
 })
 
 function toggleLens() {
@@ -230,7 +230,7 @@ function toggleLens() {
 }
 
 function cellTone(cell: Cell) {
-  if (lensOn.value) {
+  if (showLens.value) {
     return cell.isBlack
       ? 'lens-black bg-ink-900/55 hover:bg-ink-900/40'
       : 'bg-transparent hover:bg-lamp-300/25'
@@ -302,14 +302,14 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
             <div class="p-(--plate-pad)">
               <div class="relative">
                 <canvas
-                  v-if="lensOn"
+                  v-if="showLens"
                   ref="boardLensCanvas"
                   class="pointer-events-none absolute inset-px size-[calc(100%-2px)]"
                   aria-hidden="true"
                 />
                 <div
                   class="board relative grid touch-manipulation select-none gap-px p-px"
-                  :class="lensOn ? 'bg-transparent' : 'bg-plate-300'"
+                  :class="showLens ? 'bg-transparent' : 'bg-plate-300'"
                   :style="{
                     'gridTemplateRows': `repeat(${rows}, 1fr)`,
                     'gridTemplateColumns': `repeat(${cols}, 1fr)`,
@@ -320,15 +320,15 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
                   <button
                     v-for="cell in cells"
                     :key="`${cell.row}-${cell.col}`"
-                    v-memo="[cell.isBlack, cell.number, cell.uncertain, isCellChanged(cell), lensOn]"
+                    v-memo="[cell.isBlack, cell.number, cell.uncertain, isCellChanged(cell), showLens]"
                     type="button"
                     class="cell relative"
-                    :class="[cellTone(cell), lensOn && 'ring-1 ring-inset ring-lamp-500/30']"
+                    :class="[cellTone(cell), showLens && 'ring-1 ring-inset ring-lamp-500/30']"
                     :aria-label="`Row ${cell.row + 1}, column ${cell.col + 1}, ${cell.isBlack ? 'black' : 'white'}`"
                     @click="toggle(cell)"
                   >
                     <span
-                      v-if="cell.number && !lensOn"
+                      v-if="cell.number && !showLens"
                       class="cell-number tabular absolute left-0.5 top-0 font-semibold leading-none text-ink-700"
                       aria-hidden="true"
                     >{{ cell.number }}</span>
@@ -353,19 +353,19 @@ onMounted(() => heading.value?.focus({ preventScroll: true }))
             type="button"
             role="switch"
             class="pressable -ml-2 flex items-center gap-2 rounded-sm px-2 py-1.5 text-[0.625rem] font-semibold uppercase tracking-[0.12em] hover:bg-room-800 disabled:opacity-45"
-            :class="lensOn ? 'text-lamp-300' : 'text-steel-200'"
-            :aria-checked="lensOn"
+            :class="showLens ? 'text-lamp-300' : 'text-steel-200'"
+            :aria-checked="showLens"
             :disabled="!lensAvailable"
             @click="toggleLens"
           >
             <span
               class="relative h-4 w-[30px] rounded-full ring-1 ring-inset"
-              :class="lensOn ? 'bg-lamp-400 ring-lamp-400' : 'bg-room-700 ring-steel-600'"
+              :class="showLens ? 'bg-lamp-400 ring-lamp-400' : 'bg-room-700 ring-steel-600'"
               aria-hidden="true"
             >
               <span
                 class="absolute left-0.5 top-0.5 size-3 rounded-full motion-safe:transition-transform motion-safe:duration-150"
-                :class="lensOn ? 'translate-x-3.5 bg-ink-900' : 'bg-steel-300'"
+                :class="showLens ? 'translate-x-3.5 bg-ink-900' : 'bg-steel-300'"
               />
             </span>
             <MagnifyingGlassIcon
