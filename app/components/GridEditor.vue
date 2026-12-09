@@ -153,7 +153,7 @@ const activeSource = computed(() => (
   props.source ? adjustScanSource(props.source, resize.value) : null
 ))
 
-const lensAvailable = computed(() => !!activeSource.value && !!photo.value)
+const lensAvailable = computed(() => (activeSource.value?.corners.length ?? 0) >= 4 && !!photo.value)
 const showLens = computed(() => lensOn.value && lensAvailable.value)
 
 function drawBoardLens() {

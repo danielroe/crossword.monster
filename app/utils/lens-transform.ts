@@ -194,7 +194,7 @@ export function adjustScanSource(source: ScanSource, deltas: GridResize): ScanSo
   const cols = source.cols + deltas.left + deltas.right
   if (!(rows > 0 && cols > 0)) return source
 
-  let corners = source.corners
+  let corners: [number, number][] = []
   if (source.corners.length >= 4 && source.rows > 0 && source.cols > 0) {
     const unitToPage = perspectiveTransform([[0, 0], [1, 0], [1, 1], [0, 1]], source.corners)
     if (unitToPage) {

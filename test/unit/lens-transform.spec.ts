@@ -190,6 +190,21 @@ describe('adjustScanSource', () => {
   it('should return the same reference when no edge changed', () => {
     expect(adjustScanSource(square, { top: 0, bottom: 0, left: 0, right: 0 })).toBe(square)
   })
+
+  it('should clear board corners while preserving clue sources when projection crosses the horizon', () => {
+    const steep: ScanSource = {
+      corners: [[0.3, 0.2], [0.7, 0.2], [0.95, 0.9], [0.05, 0.9]],
+      rows: 5,
+      cols: 5,
+      clues: { '1-across': { corners: [[0, 0], [0.1, 0], [0.1, 0.05], [0, 0.05]], aspect: 2 } },
+    }
+    const adjusted = adjustScanSource(steep, { top: 0, bottom: 20, left: 0, right: 0 })
+
+    expect(adjusted.rows).toBe(25)
+    expect(adjusted.cols).toBe(5)
+    expect(adjusted.corners).toEqual([])
+    expect(adjusted.clues).toBe(steep.clues)
+  })
 })
 
 describe('boardLensTriangles', () => {
