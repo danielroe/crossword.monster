@@ -89,4 +89,55 @@ test('paints the photograph in the board and clue lenses', async ({ page }) => {
   await expect(clueLens).toBeEnabled()
   await clueLens.click()
   await expect.poll(() => painted('canvas[aria-label="Photographed clue"]')).toBe(true)
+
+  await page.reload()
+  await expect(page.getByRole('switch', { name: 'Lens' })).toBeEnabled()
+  await page.locator('.board > .cell').first().click()
+  await expect(clueLens).toBeEnabled()
+  await clueLens.click()
+  await expect.poll(() => painted('canvas[aria-label="Photographed clue"]')).toBe(true)
+
+  await page.getByRole('button', { name: 'Fix grid' }).click()
+  await page.getByRole('button', { name: 'Add top row' }).click()
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.locator('.board > .cell')).toHaveCount(240)
+
+  await page.reload()
+  await expect(page.locator('.board > .cell')).toHaveCount(240)
+  await page.getByRole('button', { name: 'Fix grid' }).click()
+  await expect(boardLens).toBeEnabled()
+  await boardLens.click()
+  await expect.poll(() => painted('.solve-plate canvas')).toBe(true)
+  await page.getByRole('button', { name: 'Cancel' }).click()
+
+  const puzzleUrl = page.url()
+  const key = new URL(puzzleUrl).hash.slice(1)
+  const storedParts = () => page.evaluate(async (scanKey) => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('crossword_scans')
+      request.onsuccess = () => resolve(request.result)
+      request.onerror = () => reject(request.error)
+    })
+    try {
+      return await Promise.all(['meta', 'images'].map(name => new Promise<number>((resolve, reject) => {
+        const request = db.transaction(name).objectStore(name).count(scanKey)
+        request.onsuccess = () => resolve(request.result)
+        request.onerror = () => reject(request.error)
+      })))
+    }
+    finally {
+      db.close()
+    }
+  }, key)
+
+  await expect.poll(storedParts).toEqual([1, 1])
+  await page.getByRole('button', { name: 'New puzzle' }).click()
+  await page.getByRole('button', { name: /recent puzzles/i }).click()
+  const dialog = page.getByRole('dialog', { name: 'Recent puzzles' })
+  await dialog.getByRole('button', { name: 'Remove from history' }).click()
+  await expect(dialog.getByText('Nothing here yet')).toBeVisible()
+  await expect.poll(storedParts).toEqual([0, 0])
+
+  await page.goto(puzzleUrl)
+  await expect(page.getByRole('switch', { name: 'Lens' })).toHaveCount(0)
 })

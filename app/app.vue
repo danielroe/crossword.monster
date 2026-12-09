@@ -6,6 +6,7 @@ import type { Crossword, Grid } from '#shared/types/grid'
 import type { GridResize } from '~/utils/lens-transform'
 import { adjustScanSource } from '~/utils/lens-transform'
 import type { PuzzleHistoryEntry } from '~/utils/puzzle-history'
+import { deleteScan, loadScan, replaceScan, saveScan } from '~/utils/scan-storage'
 
 const route = useRoute()
 
@@ -15,6 +16,7 @@ const processingError = ref<string | null>(null)
 const shareLink = ref('')
 const editing = ref(false)
 const skipPlateIn = ref(false)
+let scanLoadToken = 0
 
 onPrehydrate(() => {
   try {
@@ -73,7 +75,16 @@ async function focusHeading() {
   heading.value?.focus({ preventScroll: true })
 }
 
+async function restoreScan(key: string) {
+  const token = ++scanLoadToken
+  const stored = await loadScan(key)
+  if (!stored || token !== scanLoadToken || crosswordKey.value !== key || !crossword.value) return
+  uploadedImage.value = stored.image
+  crossword.value = { ...crossword.value, source: stored.source }
+}
+
 function handleImageUpload(image: Blob) {
+  scanLoadToken++
   uploadedImage.value = image
   crossword.value = null
   processingError.value = null
@@ -82,9 +93,12 @@ function handleImageUpload(image: Blob) {
 
 function handleProcessed(result: Crossword) {
   if (!uploadedImage.value) return
+  scanLoadToken++
   skipPlateIn.value = false
   crossword.value = result
   processingError.value = null
+  const key = encodeCrosswordData(result.grid, result.clues)
+  if (result.source) void saveScan(key, uploadedImage.value, result.source)
   updateUrlWithShareData(result.grid, result.clues)
   trackEvent({ name: 'puzzle scanned', data: { size: `${result.grid.length}x${result.grid[0]?.length ?? 0}`, clues: result.clues.length } })
   recordPuzzleInHistory(result.grid, result.clues)
@@ -98,6 +112,7 @@ function handleProcessingError(error: string) {
 }
 
 function clearState() {
+  scanLoadToken++
   uploadedImage.value = null
   crossword.value = null
   processingError.value = null
@@ -114,10 +129,13 @@ function saveGrid(grid: Grid, resize?: GridResize) {
   const current = crossword.value
   if (!current) return
 
+  const previousKey = encodeCrosswordData(current.grid, current.clues)
   const clues = recheckClues(grid, current.clues)
+  const nextKey = encodeCrosswordData(grid, clues)
   const source = current.source && resize ? adjustScanSource(current.source, resize) : current.source
   saveGridProgress(grid, clues)
   crossword.value = { ...current, grid, clues, source }
+  if (source) void replaceScan(previousKey, nextKey, source, uploadedImage.value)
   updateUrlWithShareData(grid, clues)
   trackEvent({ name: 'grid edited' })
   replacePuzzleInHistory(current, { grid, clues })
@@ -145,6 +163,7 @@ function loadFromHash(hash: string) {
   processingError.value = null
   editing.value = false
   crossword.value = shared
+  void restoreScan(encodeCrosswordData(shared.grid, shared.clues))
   trackEvent({ name: 'shared puzzle opened' })
   recordPuzzleInHistory(shared.grid, shared.clues)
   refreshHistory()
@@ -191,6 +210,7 @@ function openHistoryEntry(entry: PuzzleHistoryEntry) {
 
 function forgetHistoryEntry(entry: PuzzleHistoryEntry) {
   forgetPuzzle(entry.data)
+  void deleteScan(entry.data)
   refreshHistory()
 }
 
