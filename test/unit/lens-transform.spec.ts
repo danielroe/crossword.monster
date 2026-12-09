@@ -229,21 +229,45 @@ describe('boardLensTriangles', () => {
     expect(triangles).toHaveLength(divisions * divisions * 2)
 
     const unitToPage = perspectiveTransform([[0, 0], [1, 0], [1, 1], [0, 1]], normalisedSheared.corners)!
-    const first = triangles[0]!
-    const [tlX, tlY] = toCanvas(first.matrix, 120, 40)
-    expect(tlX).toBeCloseTo(0, 5)
-    expect(tlY).toBeCloseTo(0, 5)
+    const sourceAt = (u: number, v: number): [number, number] => {
+      const [x, y] = applyHomography(unitToPage, [u, v])
+      return [x * 1000, y * 1000]
+    }
+    const canvasAt = (u: number, v: number): [number, number] => [u * width, v * height]
 
-    const last = triangles.at(-1)!
-    const [brX, brY] = toCanvas(last.matrix, 820, 940)
-    expect(brX).toBeCloseTo(width, 5)
-    expect(brY).toBeCloseTo(height, 5)
+    for (let row = 0; row < divisions; row++) {
+      const v0 = row / divisions
+      const v1 = (row + 1) / divisions
+      for (let col = 0; col < divisions; col++) {
+        const u0 = col / divisions
+        const u1 = (col + 1) / divisions
+        const base = (row * divisions + col) * 2
 
-    const center = applyHomography(unitToPage, [0.5, 0.5])
-    const midTile = triangles[(2 * divisions + 2) * 2]!
-    const [midX, midY] = toCanvas(midTile.matrix, center[0] * 1000, center[1] * 1000)
-    expect(midX).toBeCloseTo(width / 2, 5)
-    expect(midY).toBeCloseTo(height / 2, 5)
+        const first = triangles[base]!
+        const firstPairs: [[number, number], [number, number]][] = [
+          [sourceAt(u0, v0), canvasAt(u0, v0)],
+          [sourceAt(u1, v0), canvasAt(u1, v0)],
+          [sourceAt(u0, v1), canvasAt(u0, v1)],
+        ]
+        for (const [sourcePoint, expectedCanvas] of firstPairs) {
+          const [actualX, actualY] = toCanvas(first.matrix, sourcePoint[0], sourcePoint[1])
+          expect(actualX).toBeCloseTo(expectedCanvas[0], 5)
+          expect(actualY).toBeCloseTo(expectedCanvas[1], 5)
+        }
+
+        const second = triangles[base + 1]!
+        const secondPairs: [[number, number], [number, number]][] = [
+          [sourceAt(u1, v1), canvasAt(u1, v1)],
+          [sourceAt(u0, v1), canvasAt(u0, v1)],
+          [sourceAt(u1, v0), canvasAt(u1, v0)],
+        ]
+        for (const [sourcePoint, expectedCanvas] of secondPairs) {
+          const [actualX, actualY] = toCanvas(second.matrix, sourcePoint[0], sourcePoint[1])
+          expect(actualX).toBeCloseTo(expectedCanvas[0], 5)
+          expect(actualY).toBeCloseTo(expectedCanvas[1], 5)
+        }
+      }
+    }
   })
 
   it('should return no triangles for degenerate quads or invalid dimensions', () => {
