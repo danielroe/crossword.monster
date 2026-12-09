@@ -84,6 +84,16 @@ describe('GridEditor', () => {
     expect(resize).toEqual({ top: 1, bottom: -1, left: 1, right: -1 })
   })
 
+  it('should count a replaced filled cell as changed when an edge is removed and added back', async () => {
+    const grid = createGrid(['...', '.#.', '...'])
+    grid[0]![0] = { ...grid[0]![0]!, value: 'A' }
+    const wrapper = await mountSuspended(GridEditor, { props: { grid } })
+
+    await wrapper.get('button[aria-label="Remove top row"]').trigger('click')
+    await wrapper.get('button[aria-label="Add top row"]').trigger('click')
+    expect(wrapper.text()).toContain('1 cell changed')
+  })
+
   it('should not shrink below 2 rows or 2 columns', async () => {
     const grid = createGrid(['..', '..'])
     const wrapper = await mountSuspended(GridEditor, { props: { grid } })

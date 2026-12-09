@@ -43,7 +43,9 @@ function originalCell(row: number, col: number) {
 }
 
 function isCellChanged(cell: Cell) {
-  return cell.isBlack !== (originalCell(cell.row, cell.col)?.isBlack ?? false)
+  const original = originalCell(cell.row, cell.col)
+  return cell.isBlack !== (original?.isBlack ?? false)
+    || (cell.value || undefined) !== (original?.value || undefined)
 }
 
 const changed = computed(() => {
