@@ -29,7 +29,7 @@ export interface ScanBackend {
   listMeta: () => Promise<ScanMeta[]>
   put: (meta: ScanMeta, image: Blob) => Promise<void>
   putIfUnchanged: (expectedUpdatedAt: number, meta: ScanMeta, image: Blob) => Promise<boolean>
-  updateMeta: (meta: ScanMeta) => Promise<void>
+  touch: (key: string, updatedAt: number) => Promise<void>
   move: (previousKey: string, nextKey: string, source: ScanSource, updatedAt: number, fallbackImage?: Blob | null) => Promise<boolean>
   remove: (keys: string[]) => Promise<void>
 }
@@ -167,10 +167,12 @@ function createIndexedDbBackend(): ScanBackend | null {
       return true
     },
 
-    async updateMeta(meta) {
+    async touch(key, updatedAt) {
       const db = await openDb()
       const tx = db.transaction(META_STORE, 'readwrite')
-      tx.objectStore(META_STORE).put(meta)
+      const metaStore = tx.objectStore(META_STORE)
+      const current = await requestPromise(metaStore.get(key) as IDBRequest<ScanMeta | undefined>)
+      if (current) metaStore.put({ ...current, updatedAt })
       await transactionDone(tx)
     },
 
@@ -427,7 +429,7 @@ export function createScanStorage(options: ScanStorageOptions = {}) {
       const record = await store.get(key)
       if (!record) return null
 
-      void store.updateMeta({ ...record.meta, updatedAt: now() }).catch(() => {})
+      void store.touch(key, now()).catch(() => {})
       return { image: record.image, source: record.meta.source }
     }
     catch (error) {

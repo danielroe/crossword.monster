@@ -56,8 +56,9 @@ function createMemoryBackend(options: { failFirstPutWithQuota?: boolean, quotaBy
       images.set(meta.key, image)
       return true
     },
-    async updateMeta(meta) {
-      metas.set(meta.key, { ...meta })
+    async touch(key, updatedAt) {
+      const current = metas.get(key)
+      if (current) metas.set(key, { ...current, updatedAt })
     },
     async move(previousKey, nextKey, source, updatedAt, fallbackImage) {
       const previousMeta = metas.get(previousKey)
@@ -283,6 +284,22 @@ describe('createScanStorage', () => {
     await expect(storage.loadScan('a')).resolves.toBeNull()
     await expect(storage.replaceScan('a', 'b', sampleSource, blobOf(100))).resolves.toBeUndefined()
     await expect(storage.deleteScan('a')).resolves.toBeUndefined()
+  })
+
+  it('should not resurrect deleted metadata or overwrite fresher fields when touching recency', async () => {
+    const { backend, metas } = createMemoryBackend()
+    let clock = 100
+    const storage = createScanStorage({ backend, now: () => ++clock })
+
+    await storage.saveScan('a', blobOf(500), sampleSource)
+    await backend.remove(['a'])
+    await backend.touch('a', 999)
+    expect(metas.has('a')).toBe(false)
+
+    await storage.saveScan('b', blobOf(500), sampleSource)
+    await backend.put({ ...metas.get('b')!, size: 200, compact: true }, blobOf(200))
+    await backend.touch('b', 999)
+    expect(metas.get('b')).toMatchObject({ size: 200, compact: true, updatedAt: 999 })
   })
 
   it('should evict an older scan when browser quota is below the soft budget', async () => {
