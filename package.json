@@ -40,7 +40,7 @@
   },
   "devDependencies": {
     "@nuxt/devtools": "4.3.0",
-    "@nuxt/test-utils": "4.4.0",
+    "@nuxt/test-utils": "4.5.0",
     "@playwright/test": "1.65.2",
     "@takumi-rs/core": "2.22.1",
     "@vite-pwa/workbox-build": "^8.0.15",
