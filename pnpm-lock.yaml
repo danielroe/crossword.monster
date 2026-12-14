@@ -241,13 +241,13 @@ importers:
         specifier: 2.23.2
         version: 2.23.2(csstype@3.2.4)
       '@vite-pwa/workbox-build':
-        specifier: ^8.0.15
+        specifier: 8.0.15
         version: 8.0.15(magicast@0.5.5)(rolldown@1.4.0)(typescript@6.0.3)(vite@8.4.2)
       '@vue/test-utils':
         specifier: 2.6.0
         version: 2.6.0(@vue/compiler-dom@3.5.47)(@vue/server-renderer@3.5.47)(vue@3.5.47(typescript@6.0.3))
       beasties:
-        specifier: ^0.5.7
+        specifier: 0.5.7
         version: 0.5.7
       eslint:
         specifier: 10.16.0
