@@ -46,7 +46,7 @@
     "@vite-pwa/workbox-build": "8.0.15",
     "@vue/test-utils": "2.6.0",
     "beasties": "0.5.7",
-    "eslint": "10.16.0",
+    "eslint": "10.17.0",
     "happy-dom": "21.0.4",
     "lint-staged": "17.7.0",
     "sharp": "0.35.6",
