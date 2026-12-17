@@ -31,7 +31,7 @@
     "@tesseract.js-data/eng": "^1.0.0",
     "@vueuse/core": "^15.1.0",
     "fflate": "^0.8.4",
-    "nuxt": "npm:nuxt-nightly@^5.0.0-2612091253-773e8c9",
+    "nuxt": "^5.0.0-alpha.0",
     "tesseract.js": "^7.0.0",
     "vue": "^3.5.47",
     "vue-router": "^5.6.1",
